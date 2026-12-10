@@ -2,9 +2,7 @@ package ai.saniou.coreui.design.tokens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -187,21 +185,30 @@ val LocalThreadReadingWidth = compositionLocalOf<Dp?> { null }
 val LocalThreadReadingLineHeight = compositionLocalOf<Float?> { null }
 
 /**
- * Reader measure of contract §2: at most 68 characters of body text when the reader has
- * not chosen a width.
+ * The measure a reader gets before Settings ▸ 阅读宽度 has ever been written.
  *
- * The fallback ceiling is derived from the *body step itself* instead of a frozen dp
- * literal: a Latin glyph averages ~0.52em, so 68 characters stop at 68 × 0.52 × fontSize.
- * At the authored 15sp body that is ≈530dp, and a theme that grows the body step widens
- * the measure with it. It is a ceiling, not a width — a narrower pane keeps its own width
- * and only the excess becomes whitespace.
+ * A real default, not "whatever the pane is": a 1920px window and a 1440px window must
+ * paint the same reading column, or the body, the poll card and the title block stretch
+ * with the window and a long line becomes unreadable. 720dp is the same default
+ * `ReadingMeasure` uses for the article page, so the two reading surfaces agree.
+ */
+val ThreadDefaultReadingWidth: Dp = 720.dp
+
+/**
+ * Reader measure of contract §2: the persisted 阅读宽度, or [ThreadDefaultReadingWidth]
+ * when the reader has not chosen one.
  *
- * @param characters fallback ceiling in characters, used when no reader width is
- *   installed or the caller passes `width = null`.
- * @param style the body step the character ceiling is derived from.
- * @param width persisted reader width (Settings ▸ 阅读宽度) in dp. When non-null it is
- *   the preferred ceiling and [characters]/[style] are ignored; when null the 68-character
- *   derivation above applies, so every existing call site keeps today's rendering.
+ * This used to fall back to a 68-character derivation (≈530dp at the authored 15sp body).
+ * That derivation is a *character* ceiling, but callers apply it as `widthIn(max = …)`, so
+ * it read as a hard 530dp column on a wide window while a null-measure host (previews, the
+ * screenshot harness) got no ceiling at all and stretched to 1057px. One real default fixes
+ * both ends and makes 1920 render exactly like 1440.
+ *
+ * @param characters retained for call sites that still pass a character budget; ignored by
+ *   the default now that a dp default exists (kept so the signature does not churn).
+ * @param style unused by the default for the same reason; kept for source compatibility.
+ * @param width persisted reader width (Settings ▸ 阅读宽度) in dp. Non-null and positive
+ *   wins; null/zero falls back to [ThreadDefaultReadingWidth].
  */
 @Composable
 fun threadReadingMeasure(
@@ -209,13 +216,8 @@ fun threadReadingMeasure(
     style: TextStyle = ThreadTheme.typography.body,
     width: Dp? = LocalThreadReadingWidth.current,
 ): Dp {
-    val density = LocalDensity.current
     val configuredWidth = width?.takeIf { it > 0.dp }
-    return remember(configuredWidth, style.fontSize, characters, density) {
-        configuredWidth ?: with(density) {
-            (style.fontSize * (characters * Thread_AVERAGE_LATIN_EM)).toDp()
-        }
-    }
+    return configuredWidth ?: ThreadDefaultReadingWidth
 }
 
 /**
@@ -246,5 +248,3 @@ fun threadReaderLineHeight(lineHeight: Float): Float =
 const val Thread_READER_LINE_HEIGHT_MIN = 1.2f
 const val Thread_READER_LINE_HEIGHT_MAX = 2.2f
 const val Thread_READER_LINE_HEIGHT_DEFAULT = 1.65f
-
-private const val Thread_AVERAGE_LATIN_EM = 0.52f

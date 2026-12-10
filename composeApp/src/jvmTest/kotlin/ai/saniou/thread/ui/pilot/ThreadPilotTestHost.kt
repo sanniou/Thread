@@ -49,6 +49,8 @@ internal fun WorkspaceTestHost(
     /** Persisted rebinds, so a test can prove the workspace dispatches through them. */
     shortcutOverrides: Map<String, String> = emptyMap(),
     onNewWindow: (() -> Unit)? = null,
+    /** ⌘T target; a screenshot host with no theme document leaves it unhandled. */
+    onCycleTheme: (() -> Unit)? = null,
 ) {
     val feeds = feedDependencies ?: remember { WorkspaceFeedDependencies() }
     val settings = settingsDependencies
@@ -82,6 +84,7 @@ internal fun WorkspaceTestHost(
             onChannelsPaneWidthsChange = onChannelsPaneWidthsChange,
             shortcutOverrides = shortcutOverrides,
             onNewWindow = onNewWindow,
+            onCycleTheme = onCycleTheme,
         )
     }
 }

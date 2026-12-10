@@ -15,6 +15,7 @@ import ai.saniou.thread.ui.pages.home.ThreadHomePage
 import ai.saniou.thread.ui.pages.home.historyRows
 import ai.saniou.thread.ui.pages.home.ParityHistoryRepository
 import ai.saniou.thread.ui.shell.ThreadDestination
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -60,23 +62,12 @@ class AvatarsHomeToastScreenshotTest {
         val home = shootHome()
         val directory = shootDirectory()
         val toast = shootToast()
-        val combined = BufferedImage(
-            maxOf(home.width, directory.width, toast.width),
-            home.height + directory.height + toast.height,
-            BufferedImage.TYPE_INT_ARGB,
-        )
-        val graphics = combined.createGraphics()
-        try {
-            graphics.drawImage(home, 0, 0, null)
-            graphics.drawImage(directory, 0, home.height, null)
-            graphics.drawImage(toast, 0, home.height + directory.height, null)
-        } finally {
-            graphics.dispose()
-        }
+        val combined = stitchPanels(home, directory, toast)
         val directoryOut = File("build/reports/workspace")
         directoryOut.mkdirs()
         ImageIO.write(combined, "png", File(directoryOut, "design-avatars-home-toast.png"))
         assertTrue(combined.height > home.height, "three panels must be stitched")
+        assertEquals(255, combined.getRGB(0, 0) ushr 24, "the stitched board must be opaque")
     }
 
     /**
@@ -93,7 +84,15 @@ class AvatarsHomeToastScreenshotTest {
         runDesktopComposeUiTest(width = 1280, height = 720) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                    Box(Modifier.fillMaxSize().testTag("e7-home-root")) {
+                    // Painted with the theme canvas, not left transparent: the Home page
+                    // does not fill its own root, and an unpainted root captures as white
+                    // gaps between sections instead of the page's own background.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(ThreadTheme.colors.canvas)
+                            .testTag("e7-home-root"),
+                    ) {
                         ThreadHomePage(
                             dependencies = ThreadHomeDependencies(
                                 historyRepository = ParityHistoryRepository(historyRows()),

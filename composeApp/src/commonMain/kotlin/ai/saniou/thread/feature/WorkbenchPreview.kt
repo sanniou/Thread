@@ -71,6 +71,9 @@ fun WorkbenchPreviewHost(
     shortcutOverrides: Map<String, String> = emptyMap(),
 ) {
     var nav by remember(initialNavState) { mutableStateOf(initialNavState) }
+    // The preview owns its own palette, so ⌘T (切换主题) really repaints the shell here
+    // instead of being a chord the preview swallows.
+    var theme by remember(mode) { mutableStateOf(mode) }
     val widthClass = workbenchWidthClass(width)
     Box(modifier = Modifier.size(width, height)) {
         WorkbenchShell(
@@ -80,8 +83,17 @@ fun WorkbenchPreviewHost(
             navLayout = navLayout,
             navOrder = navOrder,
             shortcutOverrides = shortcutOverrides,
-            themeMode = mode,
+            themeMode = theme,
             density = density,
+            // The preview's own three-palette enum, walked in the board's order:
+            // Paper → Graphite → AMOLED → Paper.
+            onCycleTheme = {
+                theme = when (theme) {
+                    ThreadThemeMode.Paper -> ThreadThemeMode.Graphite
+                    ThreadThemeMode.Graphite -> ThreadThemeMode.Amoled
+                    ThreadThemeMode.Amoled -> ThreadThemeMode.Paper
+                }
+            },
             onAction = { action -> nav = reduceWorkbenchNav(nav, action, widthClass) },
             onRefresh = {},
             onCompose = {

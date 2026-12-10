@@ -1,6 +1,7 @@
 package ai.saniou.thread.ui.pilot
 
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsTestTags
+import ai.saniou.thread.ui.pages.channels.ThreadPostContentTestTags
 import ai.saniou.thread.ui.shell.ThreadShellClass
 import ai.saniou.thread.ui.shell.ThreadShellTestTags
 import ai.saniou.thread.ui.shell.classifyThreadShell
@@ -27,9 +28,15 @@ import kotlin.test.assertTrue
  *
  * Each shot renders the real Channels workspace with the reader open, so a clipped
  * title bar, a lost rail or a squeezed third column would be visible in the PNG rather
- * than only in a token assertion. `design-responsive-900.png` is the fourth size the
- * task's breakpoint list needs: 1024 is the first 3-pane width, 900 the 2-pane width,
- * 1440 the wide-rail threshold.
+ * than only in a token assertion. 1024 is the first 3-pane width, 900 the 2-pane width,
+ * 1440 the wide-rail threshold and 1920 the widest board. 1440 is shot here as
+ * `design-responsive-1440.png`: `workspace-paper.png` is the same shell, but this one
+ * carries the poll-in-pane assertion at a real 1440 window, which a token assertion cannot.
+ *
+ * Each shot also asserts the poll card stays inside the reading pane. At 1024 the card
+ * used to be clipped by the window edge (the reader pane is ~330dp there) and its option
+ * labels broke mid-word; a bitmap alone would show that, but only a bounds check fails the
+ * build when it comes back.
  */
 @OptIn(ExperimentalTestApi::class)
 class ResponsiveScreenshotTest {
@@ -40,6 +47,8 @@ class ResponsiveScreenshotTest {
     @Test
     fun twoPaneAt900() = shoot(900, 700, "design-responsive-900.png", ThreadShellClass.Medium)
 
+    // The wide-rail threshold itself, at a real 1440 window: the poll must still fit the
+    // reader pane here, not just at the 1024 width where it used to clip.
     @Test
     fun wideRailAt1440() = shoot(1440, 900, "design-responsive-1440.png", ThreadShellClass.Wide)
 
@@ -69,6 +78,17 @@ class ResponsiveScreenshotTest {
         assertTrue(window.left.value >= 0f && window.top.value >= 0f, "$fileName pushes the card offscreen")
         onNodeWithTag(ThreadShellTestTags.TitleBar).assertExists()
         onNodeWithTag(ThreadShellTestTags.Rail).assertExists()
+
+        // The poll card must stay inside the reader pane at every size: the 1024 case is
+        // the one that clipped, because the reading column there is narrower than the
+        // card's minimum content width used to be.
+        val reader = onNodeWithTag(ThreadChannelsTestTags.Reader).getBoundsInRoot()
+        val card = onNodeWithTag(ThreadPostContentTestTags.PollCard).getBoundsInRoot()
+        assertTrue(
+            card.left >= reader.left - 1.dp && card.right <= reader.right + 1.dp,
+            "$fileName clips the poll card: card=$card reader=$reader",
+        )
+        assertTrue(card.right > card.left, "$fileName painted an empty poll card")
 
         val image = onNodeWithTag(ThreadShellTestTags.Shell).captureToImage()
         writePng(image, fileName, width, height)

@@ -54,6 +54,7 @@ class ThreadWorkspaceShortcutDispatchTest {
         var refreshes = 0
         var windows = 0
         var settings = 0
+        var themeCycles = 0
         var overlayOpen = false
         var closes = 0
     }
@@ -64,15 +65,17 @@ class ThreadWorkspaceShortcutDispatchTest {
         tracker: ThreadTextInputFocusTracker,
         overrides: Map<String, String> = emptyMap(),
         windowPort: Boolean = true,
+        themePort: Boolean = true,
     ) {
         val surface = remember { FocusRequester() }
         var text by remember { mutableStateOf("") }
-        val actions = remember(recorder, overrides, windowPort) {
+        val actions = remember(recorder, overrides, windowPort, themePort) {
             ThreadWorkspaceShortcutActions(
                 openSearch = { recorder.searches += 1 },
                 compose = { recorder.composes += 1 },
                 refresh = { recorder.refreshes += 1 },
                 newWindow = if (windowPort) ({ recorder.windows += 1 }) else null,
+                cycleTheme = if (themePort) ({ recorder.themeCycles += 1 }) else null,
                 openSettings = { recorder.settings += 1 },
                 closeOverlay = {
                     if (recorder.overlayOpen) recorder.closes += 1
@@ -161,7 +164,8 @@ class ThreadWorkspaceShortcutDispatchTest {
     }
 
     @Test
-    fun refreshAndSettingsAndWindowAreDispatched() = runDesktopComposeUiTest(width = 900, height = 700) {
+    fun refreshSettingsThemeCycleAndWindowAreDispatched() =
+        runDesktopComposeUiTest(width = 900, height = 700) {
         val recorder = Recorder()
         val tracker = ThreadTextInputFocusTracker()
         setContent { Host(recorder, tracker) }
@@ -173,9 +177,17 @@ class ThreadWorkspaceShortcutDispatchTest {
             pressKey(Key.R)
             keyUp(Key.CtrlLeft)
         }
+        // ⌘T is 切换主题; ⌘⇧T is 新建窗口 — the board's split, not the old ⌘T = window.
         onNodeWithTag(SurfaceTag).performKeyInput {
             keyDown(Key.CtrlLeft)
             pressKey(Key.T)
+            keyUp(Key.CtrlLeft)
+        }
+        onNodeWithTag(SurfaceTag).performKeyInput {
+            keyDown(Key.CtrlLeft)
+            keyDown(Key.ShiftLeft)
+            pressKey(Key.T)
+            keyUp(Key.ShiftLeft)
             keyUp(Key.CtrlLeft)
         }
         onNodeWithTag(SurfaceTag).performKeyInput {
@@ -186,7 +198,8 @@ class ThreadWorkspaceShortcutDispatchTest {
         waitForIdle()
 
         assertEquals(1, recorder.refreshes)
-        assertEquals(1, recorder.windows)
+        assertEquals(1, recorder.themeCycles, "⌘T must cycle the theme")
+        assertEquals(1, recorder.windows, "⌘⇧T must open a window")
         assertEquals(1, recorder.settings)
     }
 
@@ -236,23 +249,45 @@ class ThreadWorkspaceShortcutDispatchTest {
         }
 
     @Test
-    fun aHostWithoutAWindowPortLeavesCommandTUnhandled() = runDesktopComposeUiTest(width = 900, height = 700) {
-        val recorder = Recorder()
-        setContent { Host(recorder, ThreadTextInputFocusTracker(), windowPort = false) }
-        waitForIdle()
+    fun aHostWithoutAWindowPortLeavesCommandShiftTUnhandled() =
+        runDesktopComposeUiTest(width = 900, height = 700) {
+            val recorder = Recorder()
+            setContent { Host(recorder, ThreadTextInputFocusTracker(), windowPort = false) }
+            waitForIdle()
 
-        onNodeWithTag(SurfaceTag).requestFocus()
-        onNodeWithTag(SurfaceTag).performKeyInput {
-            keyDown(Key.CtrlLeft)
-            pressKey(Key.T)
-            keyUp(Key.CtrlLeft)
+            onNodeWithTag(SurfaceTag).requestFocus()
+            onNodeWithTag(SurfaceTag).performKeyInput {
+                keyDown(Key.CtrlLeft)
+                keyDown(Key.ShiftLeft)
+                pressKey(Key.T)
+                keyUp(Key.ShiftLeft)
+                keyUp(Key.CtrlLeft)
+            }
+            waitForIdle()
+
+            assertEquals(0, recorder.windows)
+            assertTrue(recorder.searches == 0 && recorder.composes == 0)
+            assertFalse(recorder.overlayOpen)
         }
-        waitForIdle()
 
-        assertEquals(0, recorder.windows)
-        assertTrue(recorder.searches == 0 && recorder.composes == 0)
-        assertFalse(recorder.overlayOpen)
-    }
+    @Test
+    fun aHostWithoutAThemePortLeavesCommandTUnhandled() =
+        runDesktopComposeUiTest(width = 900, height = 700) {
+            val recorder = Recorder()
+            setContent { Host(recorder, ThreadTextInputFocusTracker(), themePort = false) }
+            waitForIdle()
+
+            onNodeWithTag(SurfaceTag).requestFocus()
+            onNodeWithTag(SurfaceTag).performKeyInput {
+                keyDown(Key.CtrlLeft)
+                pressKey(Key.T)
+                keyUp(Key.CtrlLeft)
+            }
+            waitForIdle()
+
+            assertEquals(0, recorder.themeCycles, "no theme document means no cycle")
+            assertEquals(0, recorder.windows, "⌘T must not fall through to the window port")
+        }
 
     private companion object {
         const val SurfaceTag = "shortcut-dispatch-surface"

@@ -138,8 +138,9 @@ class WorkspaceScreenshotTest {
 
         val image = onNodeWithTag(ThreadShellTestTags.Shell).captureToImage()
         writePng(image, fileName)
-        val reader = onNodeWithTag(ThreadChannelsTestTags.Reader).captureToImage()
-        writePng(reader, fileName.replace(".png", "-reader.png"))
+        // No derived `-reader.png`: the reader panel at this size is already its own board
+        // (`design-reader-parity.png`, DesignParityScreenshotTest), and writing a second
+        // copy under a second name made two files that were the same picture.
     }
 
     private fun writePng(image: ImageBitmap, name: String) {

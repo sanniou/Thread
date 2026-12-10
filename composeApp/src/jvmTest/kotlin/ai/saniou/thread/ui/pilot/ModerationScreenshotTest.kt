@@ -11,9 +11,11 @@ import ai.saniou.thread.feature.profile.PendingPost
 import ai.saniou.thread.ui.pages.profile.ThreadModerationSupport
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -48,32 +50,31 @@ class ModerationScreenshotTest {
 
     @Test
     fun moderationQueueAndItsAbsence() {
-        val queue = shootQueue()
-        val absent = shootAbsent()
-        val combined = BufferedImage(
-            maxOf(queue.width, absent.width),
-            queue.height + absent.height,
-            BufferedImage.TYPE_INT_ARGB,
-        )
-        val graphics = combined.createGraphics()
-        try {
-            graphics.drawImage(queue, 0, 0, null)
-            graphics.drawImage(absent, 0, queue.height, null)
-        } finally {
-            graphics.dispose()
-        }
+        val (queue, queueGutter) = shootQueue()
+        val (absent, _) = shootAbsent()
+        // Trimmed to the painted content and stitched opaque: the raw capture carried ~450
+        // transparent rows per panel, which read as dead gutters in the report.
+        val combined = stitchPanels(queue, absent, gutterColor = queueGutter)
         val directory = File("build/reports/workspace")
         directory.mkdirs()
         ImageIO.write(combined, "png", File(directory, "design-moderation.png"))
         assertTrue(combined.height > queue.height, "both panels must be stitched")
+        combined.assertNoDefectBands("design-moderation.png")
     }
 
-    private fun shootQueue(): BufferedImage {
+    private fun shootQueue(): Pair<BufferedImage, Int> {
         lateinit var image: BufferedImage
+        var gutter = 0
         runDesktopComposeUiTest(width = 1180, height = 780) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                    Box(Modifier.fillMaxSize().testTag("e8d-moderation-root")) {
+                    gutter = ThreadTheme.colors.canvas.toArgb()
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(ThreadTheme.colors.canvas)
+                            .testTag("e8d-moderation-root"),
+                    ) {
                         ThreadSettingsPage(dependencies = settings(moderationSupport()))
                     }
                 }
@@ -84,15 +85,22 @@ class ModerationScreenshotTest {
             onNodeWithTag("thread-settings-moderation").assertExists()
             image = onNodeWithTag("e8d-moderation-root").captureToImage().toAwtImage()
         }
-        return image
+        return image to gutter
     }
 
-    private fun shootAbsent(): BufferedImage {
+    private fun shootAbsent(): Pair<BufferedImage, Int> {
         lateinit var image: BufferedImage
+        var gutter = 0
         runDesktopComposeUiTest(width = 1180, height = 780) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                    Box(Modifier.fillMaxSize().testTag("e8d-moderation-absent")) {
+                    gutter = ThreadTheme.colors.canvas.toArgb()
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(ThreadTheme.colors.canvas)
+                            .testTag("e8d-moderation-absent"),
+                    ) {
                         ThreadSettingsPage(dependencies = settings(null))
                     }
                 }
@@ -101,7 +109,7 @@ class ModerationScreenshotTest {
             onNodeWithText("账号").assertExists()
             image = onNodeWithTag("e8d-moderation-absent").captureToImage().toAwtImage()
         }
-        return image
+        return image to gutter
     }
 
     private fun moderationSupport() = ThreadModerationSupport(

@@ -271,6 +271,11 @@ internal fun handleWorkbenchKey(
     onRefresh: () -> Unit,
     onCompose: () -> Unit,
     onToggleQuickPanel: () -> Unit,
+    /**
+     * ⌘T — cycles the palette one step. Null on a host that owns no theme state, and the
+     * chord then bubbles instead of being swallowed by a no-op.
+     */
+    onCycleTheme: (() -> Unit)?,
     /** False on phone geometry and while the reading pane is collapsed: nothing to focus. */
     paneFocusAvailable: Boolean,
     textInputFocus: ThreadTextInputFocusTracker,
@@ -383,7 +388,13 @@ internal fun handleWorkbenchKey(
             true
         }
 
-        // The preview tree has no window port: ⌘T is advertised by the registry (the
+        WorkbenchShortcutId.ThemeCycle -> {
+            val cycle = onCycleTheme ?: return false
+            cycle()
+            true
+        }
+
+        // The preview tree has no window port: ⌘⇧T is advertised by the registry (the
         // desktop product tree really opens a second window) but is not consumed here,
         // so the key bubbles instead of being silently swallowed.
         WorkbenchShortcutId.NewWindow -> false

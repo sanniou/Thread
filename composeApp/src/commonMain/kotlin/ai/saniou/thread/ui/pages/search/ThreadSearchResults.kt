@@ -72,6 +72,20 @@ internal data class SourceFailure(
     val message: String,
 )
 
+/**
+ * What one source answered: its display rows plus the per-tab counts that answer can
+ * honestly support.
+ *
+ * The counts are sizes of the groups the endpoint really returned, never a projection of
+ * the visible rows and never an invented total: `SearchHitPage` carries a server total for
+ * topics only, and a filtered request only enumerates its own kind. [counts] therefore holds
+ * just the tabs this response can speak for, and the page leaves the rest uncounted.
+ */
+internal data class SourceHits(
+    val rows: List<SearchRow>,
+    val counts: Map<SearchTab, Int>,
+)
+
 private const val SEARCH_PAGE_SIZE = 20
 
 /**
@@ -230,7 +244,7 @@ internal suspend fun searchSource(
     query: String,
     tab: SearchTab,
     nowMs: Long,
-): Result<List<SearchRow>> {
+): Result<SourceHits> {
     val spec = SearchSpec(typeFilter = tab.typeFilter)
     val request = PageRequest(
         anchor = PageAnchor.Start,
@@ -240,7 +254,7 @@ internal suspend fun searchSource(
     val rich = runCatching { entry.connector.searchPage(query, spec, request) }
         .getOrElse { return Result.failure(it) }
     rich.getOrNull()?.let { page ->
-        return Result.success(page.toRows(entry.sourceId, sourceName, tab, nowMs))
+        return Result.success(page.toHits(entry.sourceId, sourceName, tab, nowMs))
     }
     val richError = rich.exceptionOrNull()
     if (richError !is UnsupportedOperationException) {
@@ -252,7 +266,7 @@ internal suspend fun searchSource(
         )
     }.getOrElse { return Result.failure(it) }
     return grouped.map { result ->
-        result.asHitPage().toRows(entry.sourceId, sourceName, tab, nowMs)
+        result.asHitPage().toHits(entry.sourceId, sourceName, tab, nowMs)
     }
 }
 
@@ -265,22 +279,36 @@ private fun ForumSearchResult.asHitPage(): SearchHitPage = SearchHitPage(
     tags = tags,
 )
 
-private fun SearchHitPage.toRows(
+private fun SearchHitPage.toHits(
     sourceId: String,
     sourceName: String,
     tab: SearchTab,
     nowMs: Long,
-): List<SearchRow> = when (tab) {
-    SearchTab.All -> topics.items.map { topicRow(sourceId, sourceName, it, nowMs) } +
-        posts.map { commentRow(sourceId, sourceName, it, nowMs) } +
-        users.map { userRow(sourceId, sourceName, it) } +
-        channels.map { channelRow(sourceId, sourceName, it) }
-
-    SearchTab.Topics -> topics.items.map { topicRow(sourceId, sourceName, it, nowMs) }
-
-    SearchTab.Users -> users.map { userRow(sourceId, sourceName, it) }
-
-    SearchTab.Channels -> channels.map { channelRow(sourceId, sourceName, it) }
+): SourceHits {
+    val topicsRows = topics.items.map { topicRow(sourceId, sourceName, it, nowMs) }
+    val postsRows = posts.map { commentRow(sourceId, sourceName, it, nowMs) }
+    val usersRows = users.map { userRow(sourceId, sourceName, it) }
+    val channelsRows = channels.map { channelRow(sourceId, sourceName, it) }
+    val rows = when (tab) {
+        SearchTab.All -> topicsRows + postsRows + usersRows + channelsRows
+        SearchTab.Topics -> topicsRows
+        SearchTab.Users -> usersRows
+        SearchTab.Channels -> channelsRows
+    }
+    // A filtered request only enumerates its own kind, so the other tabs stay unknown
+    // rather than being counted as zero. An unfiltered (全部) answer does carry every
+    // group, and that is the only case where all four tabs can be counted honestly.
+    val counts = if (tab == SearchTab.All) {
+        mapOf(
+            SearchTab.All to rows.size,
+            SearchTab.Topics to topicsRows.size,
+            SearchTab.Users to usersRows.size,
+            SearchTab.Channels to channelsRows.size,
+        )
+    } else {
+        mapOf(tab to rows.size)
+    }
+    return SourceHits(rows = rows, counts = counts)
 }
 
 private fun topicRow(sourceId: String, sourceName: String, topic: Topic, nowMs: Long) = SearchRow(

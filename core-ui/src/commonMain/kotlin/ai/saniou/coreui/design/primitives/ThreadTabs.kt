@@ -26,8 +26,21 @@ import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 
-/** One tab/segment; [id] is the stable key, [label] the visible text. */
-data class ThreadTabItem(val id: String, val label: String)
+/**
+ * One tab/segment; [id] is the stable key, [label] the visible text.
+ *
+ * [count] is how many results this tab really holds, when the answer that produced it
+ * carried one. `null` means "not known" and renders the bare label: a tab never guesses a
+ * number it was not told.
+ */
+data class ThreadTabItem(
+    val id: String,
+    val label: String,
+    val count: Int? = null,
+) {
+    /** The one place a count becomes visible text, so both tab primitives agree. */
+    fun countedLabel(): String = if (count == null) label else "$label $count"
+}
 
 private fun requireAtMostFive(items: List<ThreadTabItem>) {
     require(items.size <= 5) { "Tabs/Segmented allow at most 5 items, got ${items.size}" }
@@ -48,6 +61,8 @@ fun ThreadTabs(
      * its own label width, left-aligned, which is how a board's sort row reads.
      */
     stretch: Boolean = true,
+    /** The single label lambda: a tab never formats its own text. */
+    label: (ThreadTabItem) -> String = ThreadTabItem::countedLabel,
 ) {
     requireAtMostFive(items)
     val colors = ThreadTheme.colors
@@ -99,7 +114,7 @@ fun ThreadTabs(
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
-                    text = item.label,
+                    text = label(item),
                     style = (if (selected) typography.bodyStrong else typography.body)
                         .copy(color = if (selected) colors.ink else colors.inkMuted),
                     maxLines = 1,
@@ -121,6 +136,8 @@ fun ThreadSegmented(
     selectedId: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** The single label lambda: a segment never formats its own text. */
+    label: (ThreadTabItem) -> String = ThreadTabItem::countedLabel,
 ) {
     requireAtMostFive(items)
     val colors = ThreadTheme.colors
@@ -161,7 +178,7 @@ fun ThreadSegmented(
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
-                    text = item.label,
+                    text = label(item),
                     style = (if (selected) typography.bodyStrong else typography.body)
                         .copy(color = if (selected) colors.ink else colors.inkMuted),
                     maxLines = 1,

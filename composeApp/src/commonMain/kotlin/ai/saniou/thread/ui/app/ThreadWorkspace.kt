@@ -117,10 +117,16 @@ fun ThreadWorkspace(
      */
     shortcutOverrides: Map<String, String> = emptyMap(),
     /**
-     * Opens a second product window. Desktop passes the real window factory; a target
-     * without windows leaves it null and ⌘T is then not consumed.
+     * Opens a second product window (⌘⇧T). Desktop passes the real window factory; a
+     * target without windows leaves it null and the chord is then not consumed.
      */
     onNewWindow: (() -> Unit)? = null,
+    /**
+     * ⌘T — advances the reader's palette one step (Paper → Graphite → AMOLED → Paper).
+     * The shell owns no theme document, so the host supplies the cycle; a host without
+     * one leaves the chord unhandled rather than swallowing it.
+     */
+    onCycleTheme: (() -> Unit)? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
@@ -299,16 +305,15 @@ fun ThreadWorkspace(
         // below consumes it, reads the persisted overrides, and stands down while a text
         // field holds focus. The viewer, pages and sheets keep their own Esc handling
         // because this handler only claims Back when an overlay is actually open.
-        val shortcutActions = ThreadWorkspaceShortcutActions(
-            openSearch = {
-                if (search != null) surface = WorkspaceSurface.Search
-            },
+        val shortcutActions = threadWorkspaceShortcutActions(
+            openSearch = { if (search != null) surface = WorkspaceSurface.Search },
             compose = {
                 destination = ThreadDestination.Channels
                 pendingCompose = true
             },
             refresh = { refreshTick += 1 },
             newWindow = onNewWindow,
+            cycleTheme = onCycleTheme,
             openSettings = {
                 surface = null
                 destination = ThreadDestination.Settings
@@ -432,26 +437,9 @@ fun ThreadWorkspace(
             profileSourceId = profileSourceId,
             onChooseProfileAccount = { chosen -> profileSourceId = chosen },
         )
-        // The toast is the last layer of the workspace so it is never covered by a surface.
-        // Desktop/medium put it over the workspace's bottom-left corner (24dp in); a compact
-        // window centres it above the bottom navigation. Above the composer in both cases.
-        ThreadToast(
-            message = toast,
-            onDismiss = { toast = null },
-            alignment = toastAlignment(rootShellClass),
-            modifier = Modifier
-                .align(toastAlignment(rootShellClass))
-                // ThreadToast already pads 24dp inside its own box, which is the desktop
-                // offset from the window corner. A compact window has the bottom navigation
-                // under the content, so the toast is lifted clear of it.
-                .padding(
-                    bottom = if (rootShellClass == ThreadShellClass.Compact) {
-                        ThreadLayout.bottomBarHeight
-                    } else {
-                        0.dp
-                    },
-                ),
-        )
+        // The toast is the last layer of the workspace so it is never covered by a
+        // surface. Both its alignment and the compact lift live in the toast host itself.
+        WorkspaceToast(message = toast, shellClass = rootShellClass, onDismiss = { toast = null })
         }
         }
         }

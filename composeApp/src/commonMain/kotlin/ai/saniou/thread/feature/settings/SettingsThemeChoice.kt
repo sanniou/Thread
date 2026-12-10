@@ -43,3 +43,35 @@ enum class ThemeChoice(val persisted: ThemeMode) {
         }
     }
 }
+
+/**
+ * The order ⌘T (切换主题) walks: Paper → Graphite → AMOLED → Paper.
+ *
+ * 跟随系统 is deliberately not a stop. The chord is a cycle, and a "follow the platform"
+ * step would make the next press depend on the OS rather than on the previous press; the
+ * reader who wants it picks it in Settings. Every stop is a real palette, so the chord
+ * always repaints something.
+ */
+val ThemeCycleOrder: List<ThemeChoice> = listOf(
+    ThemeChoice.Paper,
+    ThemeChoice.Graphite,
+    ThemeChoice.Amoled,
+)
+
+/**
+ * One step of 切换主题 from the persisted [mode].
+ *
+ * A stored 跟随系统 resolves to the palette it currently paints ([systemDark]), so the
+ * first press moves on from what the reader is looking at instead of jumping backwards.
+ */
+fun nextThemeMode(mode: ThemeMode, systemDark: Boolean): ThemeMode {
+    val current = ThemeChoice.of(mode).let { choice ->
+        if (choice == ThemeChoice.System) {
+            if (systemDark) ThemeChoice.Graphite else ThemeChoice.Paper
+        } else {
+            choice
+        }
+    }
+    val index = ThemeCycleOrder.indexOf(current)
+    return ThemeCycleOrder[(index + 1) % ThemeCycleOrder.size].persisted
+}

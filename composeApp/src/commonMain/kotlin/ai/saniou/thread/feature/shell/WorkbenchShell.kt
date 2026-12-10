@@ -94,6 +94,8 @@ fun WorkbenchShell(
      * owns, so `⌘⇧N` and the bell can never disagree about the panel's state.
      */
     onToggleInboxQuickPanel: () -> Unit = {},
+    /** ⌘T — the host's palette cycle; null leaves the chord unhandled. */
+    onCycleTheme: (() -> Unit)? = null,
     onSearchSubmit: (String) -> Unit = {},
     onAccount: (WorkbenchAccountCommand) -> Unit = {},
     listHeaderActions: (@Composable RowScope.() -> Unit)? = null,
@@ -128,6 +130,7 @@ fun WorkbenchShell(
                         onRefresh = onRefresh,
                         onCompose = onCompose,
                         onToggleInboxQuickPanel = onToggleInboxQuickPanel,
+                        onCycleTheme = onCycleTheme,
                         onSearchSubmit = onSearchSubmit,
                         onAccount = onAccount,
                         listHeaderActions = listHeaderActions,
@@ -156,6 +159,7 @@ private fun WorkbenchShellFrame(
     onRefresh: () -> Unit,
     onCompose: () -> Unit,
     onToggleInboxQuickPanel: () -> Unit,
+    onCycleTheme: (() -> Unit)?,
     onSearchSubmit: (String) -> Unit,
     onAccount: (WorkbenchAccountCommand) -> Unit,
     listHeaderActions: (@Composable RowScope.() -> Unit)?,
@@ -219,6 +223,7 @@ private fun WorkbenchShellFrame(
                     textInputFocus = textInputFocus,
                     onCompose = onCompose,
                     onToggleQuickPanel = onToggleInboxQuickPanel,
+                    onCycleTheme = onCycleTheme,
                     paneFocusAvailable = paneFocusAvailable,
                     navOrder = navOrder,
                     shortcutOverrides = shortcutOverrides,

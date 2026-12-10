@@ -1255,7 +1255,8 @@ internal fun ProfileSectionError(
         title = title,
         message = message,
         onRetry = onRetry,
-        modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+        // Ceiling first, then fill: the other order fixes the width and drops the cap.
+        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
     )
 }
 

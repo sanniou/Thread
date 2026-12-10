@@ -111,6 +111,9 @@ fun ThreadSearchPage(
     var submitted by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(SearchTab.All) }
     var rows by remember { mutableStateOf(emptyList<SearchRow>()) }
+    // Per-tab counts of the *current* result set. Empty until an answer really carries
+    // them: a tab without an entry prints its bare label instead of a made-up number.
+    var counts by remember { mutableStateOf(emptyMap<SearchTab, Int>()) }
     var failures by remember { mutableStateOf(emptyList<SourceFailure>()) }
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
@@ -123,6 +126,7 @@ fun ThreadSearchPage(
     fun clearResults() {
         requestSeq += 1
         rows = emptyList()
+        counts = emptyMap()
         failures = emptyList()
         searched = false
         loading = false
@@ -157,9 +161,17 @@ fun ThreadSearchPage(
         if (seq != requestSeq) return
         val merged = mutableListOf<SearchRow>()
         val failed = mutableListOf<SourceFailure>()
+        val tally = mutableMapOf<SearchTab, Int>()
+        var counted = 0
         outcomes.forEach { (entry, result) ->
             result.fold(
-                onSuccess = { hits -> merged += hits },
+                onSuccess = { hits ->
+                    merged += hits.rows
+                    // Sum only the tabs every answer could speak for; one silent source
+                    // makes that tab unknown instead of quietly undercounting it.
+                    hits.counts.forEach { (tab, size) -> tally[tab] = (tally[tab] ?: 0) + size }
+                    counted += 1
+                },
                 onFailure = { error ->
                     failed += SourceFailure(
                         sourceId = entry.sourceId,
@@ -170,6 +182,7 @@ fun ThreadSearchPage(
             )
         }
         rows = merged.distinctBy { it.key }
+        counts = if (counted > 0 && counted == outcomes.size) tally else emptyMap()
         failures = failed
         loading = false
     }
@@ -233,7 +246,7 @@ fun ThreadSearchPage(
         }
 
         ThreadTabs(
-            items = SearchTab.entries.map { ThreadTabItem(it.id, it.label) },
+            items = SearchTab.entries.map { ThreadTabItem(it.id, it.label, counts[it]) },
             selectedId = tab.id,
             onSelect = { id ->
                 val next = SearchTab.entries.first { it.id == id }

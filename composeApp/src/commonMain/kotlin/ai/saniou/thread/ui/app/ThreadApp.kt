@@ -11,6 +11,7 @@ import ai.saniou.coreui.interaction.rememberThreadClipboard
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.feature.settings.nextThemeMode
 import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
 import ai.saniou.thread.ui.pages.chat.SourceChatConnector
 import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
@@ -143,6 +144,21 @@ fun ThreadApp(
             }
         }
     }
+    // ⌘T (切换主题). The appearance document is the only theme source, so the chord writes
+    // it like the Settings cards do; with no document loaded there is nothing honest to
+    // cycle, and the chord stays unhandled.
+    val loadedPreferences = preferences
+    val cycleTheme: (() -> Unit)? = loadedPreferences?.let { current ->
+        {
+            appearanceScope.launch {
+                runCatching {
+                    repositories.appearanceRepository.save(
+                        current.copy(themeMode = nextThemeMode(current.themeMode, systemDark)),
+                    )
+                }
+            }
+        }
+    }
     val share: (String, String) -> Unit = onShare ?: { _, _ -> }
     val channelDependencies = remember(
         repositories,
@@ -269,6 +285,7 @@ fun ThreadApp(
             // The persisted rebinds, so a chord changed in Settings really dispatches.
             shortcutOverrides = preferences?.shortcutOverrides.orEmpty(),
             onNewWindow = onNewWindow,
+            onCycleTheme = cycleTheme,
         )
     }
 }

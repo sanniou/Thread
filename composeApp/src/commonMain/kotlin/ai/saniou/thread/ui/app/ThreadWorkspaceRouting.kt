@@ -7,8 +7,15 @@ import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.ui.pages.channels.PendingTopicOpen
+import ai.saniou.coreui.design.primitives.ThreadToast
+import ai.saniou.coreui.design.primitives.ThreadToastMessage
 import ai.saniou.thread.ui.shell.ThreadShellClass
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 
 /**
  * Where the workspace sends the reader, and where its toast sits.
@@ -99,4 +106,33 @@ internal fun historyPendingTarget(item: HistoryItem): PendingTopicOpen? = when (
 internal fun toastAlignment(shellClass: ThreadShellClass): Alignment = when (shellClass) {
     ThreadShellClass.Compact -> Alignment.BottomCenter
     else -> Alignment.BottomStart
+}
+
+/**
+ * The workspace toast layer: the last thing painted, so no surface can cover it.
+ *
+ * Desktop/medium pin it to the bottom-left corner (the toast pads its own 24dp inset); a
+ * compact window centres it above the bottom navigation, which would otherwise sit under
+ * the message.
+ */
+@Composable
+internal fun BoxScope.WorkspaceToast(
+    message: ThreadToastMessage?,
+    shellClass: ThreadShellClass,
+    onDismiss: () -> Unit,
+) {
+    ThreadToast(
+        message = message,
+        onDismiss = onDismiss,
+        alignment = toastAlignment(shellClass),
+        modifier = Modifier
+            .align(toastAlignment(shellClass))
+            .padding(
+                bottom = if (shellClass == ThreadShellClass.Compact) {
+                    ThreadLayout.bottomBarHeight
+                } else {
+                    0.dp
+                },
+            ),
+    )
 }

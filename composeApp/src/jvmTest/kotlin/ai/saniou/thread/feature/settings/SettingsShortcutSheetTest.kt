@@ -77,12 +77,14 @@ class SettingsShortcutSheetTest {
         var refreshes = 0
         var composes = 0
         var quickPanels = 0
+        var themeCycles = 0
         setContent {
             ShortcutHost(
                 onAction = actions::add,
                 onRefresh = { refreshes += 1 },
                 onCompose = { composes += 1 },
                 onToggleQuickPanel = { quickPanels += 1 },
+                onCycleTheme = { themeCycles += 1 },
             )
         }
         waitForIdle()
@@ -93,6 +95,7 @@ class SettingsShortcutSheetTest {
                 val refreshesBefore = refreshes
                 val composesBefore = composes
                 val quickPanelsBefore = quickPanels
+                val themeCyclesBefore = themeCycles
                 press(chord)
                 waitForIdle()
 
@@ -114,10 +117,20 @@ class SettingsShortcutSheetTest {
                             chord.label,
                         )
 
-                    // The preview tree has no window port, so ⌘T must bubble untouched.
+                    // ⌘T is the theme cycle now: a callback, not a reducer action.
+                    WorkbenchShortcutId.ThemeCycle -> {
+                        assertTrue(actions.isEmpty(), "⌘T is a callback: ${chord.label}")
+                        assertEquals(
+                            themeCyclesBefore + 1,
+                            themeCycles,
+                            "chord ${chord.label} must cycle the theme",
+                        )
+                    }
+
+                    // The preview tree has no window port, so ⌘⇧T must bubble untouched.
                     WorkbenchShortcutId.NewWindow -> assertTrue(
                         actions.isEmpty(),
-                        "⌘T has no window port here: ${chord.label}",
+                        "⌘⇧T has no window port here: ${chord.label}",
                     )
 
                     WorkbenchShortcutId.Search ->
@@ -271,6 +284,7 @@ class SettingsShortcutSheetTest {
         onRefresh: () -> Unit,
         onCompose: () -> Unit,
         onToggleQuickPanel: () -> Unit,
+        onCycleTheme: () -> Unit,
     ) {
         val nav = previewNavState()
         // The shell tags itself; adding the tag here would produce two matching nodes.
@@ -287,6 +301,7 @@ class SettingsShortcutSheetTest {
                 onRefresh = onRefresh,
                 onCompose = onCompose,
                 onToggleInboxQuickPanel = onToggleQuickPanel,
+                onCycleTheme = onCycleTheme,
             )
         }
     }

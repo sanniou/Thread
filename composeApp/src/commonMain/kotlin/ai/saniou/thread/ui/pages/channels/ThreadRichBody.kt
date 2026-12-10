@@ -34,6 +34,8 @@ internal fun ThreadRichBody(
     BasicText(
         text = annotated,
         style = threadReadingBodyStyle(typography.body).copy(color = colors.ink),
-        modifier = modifier.fillMaxWidth().widthIn(max = threadReadingMeasure()),
+        // Same order rule as PostContent: the ceiling has to be applied before the fill,
+        // or the fill wins and the body runs the whole pane width.
+        modifier = modifier.widthIn(max = threadReadingMeasure()).fillMaxWidth(),
     )
 }

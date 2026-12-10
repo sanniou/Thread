@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -64,7 +66,10 @@ internal fun PostContent(
     val spacing = ThreadTheme.spacing
     val measure = threadReadingMeasure()
     Column(
-        modifier = modifier.fillMaxWidth().widthIn(max = measure),
+        // `widthIn` must wrap `fillMaxWidth`, not the other way round: the reversed order
+        // fixes the width to the parent first and then has nothing left to cap, which is
+        // how the poll card stretched to 1057px on a 1920px window.
+        modifier = modifier.widthIn(max = measure).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(spacing.s12),
     ) {
         post.quote?.let { QuoteBlock(it) }
@@ -143,7 +148,7 @@ private fun PollCard(postId: String, poll: ThreadPoll, onEvent: (ThreadEvent) ->
         }
     }
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag(ThreadPostContentTestTags.PollCard),
         verticalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
         Column(
@@ -209,6 +214,18 @@ private fun PollCard(postId: String, poll: ThreadPoll, onEvent: (ThreadEvent) ->
     }
 }
 
+/**
+ * Below this row width the option label gets its own line and the result bar sits under it.
+ * 420dp is the width at which "Thunderbird" plus a 44dp percentage stop fitting beside a
+ * track; a narrower row stacks instead of truncating.
+ */
+private val POLL_INLINE_MIN_WIDTH = 420.dp
+
+/** Test tags of the non-text blocks, so a width assertion names the block it measured. */
+object ThreadPostContentTestTags {
+    const val PollCard = "thread-poll-card"
+}
+
 /** One option: radio ring, label, 4dp result track, right-aligned percentage. */
 @Composable
 private fun PollOptionRow(
@@ -228,7 +245,11 @@ private fun PollOptionRow(
         animationSpec = motion.tweenSpec(motion.sheetMs, motion.easeOutCubic),
         label = "thread-poll-${option.id}",
     )
-    Row(
+    // One row when the label and the track both fit; the label's own line above the track
+    // when they do not. At 1024 the reading column is ~330dp, and splitting that in half
+    // truncated every option mid-word ("Thu / nd…") — so the breakpoint is a real
+    // measurement, not a guess.
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(radii.sm))
@@ -239,45 +260,86 @@ private fun PollOptionRow(
             )
             .semantics { this.selected = selected }
             .padding(vertical = spacing.s4),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
-        PollRadio(selected = selected)
-        BasicText(
-            text = option.label,
-            style = typography.body.copy(color = colors.onAccentSoft),
-            modifier = Modifier.widthIn(max = 180.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (poll.resultsVisible) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(colors.surface.copy(alpha = 0.75f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .fillMaxHeight()
-                        .background(colors.accent),
+        val stacked = maxWidth < POLL_INLINE_MIN_WIDTH
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+        ) {
+            PollRadio(selected = selected)
+            if (stacked) {
+                // Narrow row: the label gets the whole width beside the radio, and the
+                // result line (track + percentage) moves under it. Keeping the percentage
+                // on the label's line left ~150dp for a 15sp word and broke it mid-word.
+                Column(modifier = Modifier.weight(1f)) {
+                    BasicText(
+                        text = option.label,
+                        style = typography.body.copy(color = colors.onAccentSoft),
+                    )
+                    if (poll.resultsVisible) {
+                        Spacer(modifier = Modifier.height(spacing.s4))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+                        ) {
+                            PollResultTrack(
+                                fraction = fraction,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PollPercent(option.percent)
+                        }
+                    }
+                }
+            } else {
+                BasicText(
+                    text = option.label,
+                    style = typography.body.copy(color = colors.onAccentSoft),
+                    // No fixed 180dp cap: the label takes the space it needs and the
+                    // result track takes the rest. The old 180dp cap truncated every
+                    // option mid-word ("Thunderbir…").
+                    modifier = Modifier.weight(1f),
                 )
+                if (poll.resultsVisible) {
+                    PollResultTrack(fraction = fraction, modifier = Modifier.weight(1f))
+                    PollPercent(option.percent)
+                }
             }
-            BasicText(
-                text = "${option.percent.toInt()}%",
-                style = typography.meta.copy(
-                    color = colors.onAccentSoft,
-                    fontFeatureSettings = "tnum",
-                    textAlign = TextAlign.End,
-                ),
-                modifier = Modifier.width(44.dp),
-                maxLines = 1,
-            )
-        } else {
-            Spacer(modifier = Modifier.weight(1f))
         }
+    }
+}
+
+/** The right-aligned percentage; fixed width so the rows' tracks line up. */
+@Composable
+private fun PollPercent(percent: Float) {
+    BasicText(
+        text = "${percent.toInt()}%",
+        style = ThreadTheme.typography.meta.copy(
+            color = ThreadTheme.colors.onAccentSoft,
+            fontFeatureSettings = "tnum",
+            textAlign = TextAlign.End,
+        ),
+        modifier = Modifier.width(44.dp),
+        maxLines = 1,
+    )
+}
+
+/** The 4dp result bar. Its width comes from the row, so it is never clipped. */
+@Composable
+private fun PollResultTrack(fraction: Float, modifier: Modifier = Modifier) {
+    val colors = ThreadTheme.colors
+    Box(
+        modifier = modifier
+            .height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(colors.surface.copy(alpha = 0.75f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction)
+                .fillMaxHeight()
+                .background(colors.accent),
+        )
     }
 }
 

@@ -40,19 +40,67 @@ internal data class ShortcutRow(
     val id: WorkbenchShortcutId,
     val action: String,
     val scope: String,
+    val group: ShortcutGroup = ShortcutGroup.Global,
 )
 
+/**
+ * The groups the table prints. They follow the board's own split (通用 / 阅读 / 窗口) rather
+ * than the help sheet's, because this table is where a reader rebinds a chord and the first
+ * question is "what does it act on".
+ */
+internal enum class ShortcutGroup(val label: String) {
+    Global("通用"),
+    Reading("阅读与导航"),
+    Window("窗口与外观"),
+}
+
+/**
+ * Every action the workspace really dispatches, one row each — the whole
+ * [ai.saniou.thread.feature.shell.WorkbenchShortcuts.entries] table, not a hand-picked
+ * subset.
+ *
+ * The previous list stopped at seven rows and silently hid the pane, rail and help chords,
+ * so a reader could not see (let alone rebind) eight bindings that were live. The list is
+ * now total by construction: `implementedShortcutRows` is asserted against the registry in
+ * `SettingsShortcutPanelCoverageTest`, so a chord added to the registry without a row fails
+ * the build instead of disappearing from Settings.
+ *
+ * [ShortcutRow.scope] keeps the board's wording: 全局 for workspace-level chords, 频道 for
+ * the ones that need the Channels destination, 阅读 for the reader panes.
+ */
 internal val implementedShortcutRows: List<ShortcutRow> = listOf(
     // ⌘K is the board's 打开搜索. The product tree has no command palette, so the handler
     // dispatches this row's chord straight to the one search surface that exists.
-    ShortcutRow(WorkbenchShortcutId.Palette, "打开搜索", "全局"),
-    ShortcutRow(WorkbenchShortcutId.Search, "快速搜索", "全局"),
-    ShortcutRow(WorkbenchShortcutId.NewTopic, "新建帖子", "频道"),
-    ShortcutRow(WorkbenchShortcutId.Refresh, "刷新当前页", "全局"),
-    ShortcutRow(WorkbenchShortcutId.NewWindow, "新建窗口", "全局"),
-    ShortcutRow(WorkbenchShortcutId.Settings, "打开设置", "全局"),
-    ShortcutRow(WorkbenchShortcutId.Back, "关闭浮层 / 返回", "全局"),
+    ShortcutRow(WorkbenchShortcutId.Palette, "打开搜索", "全局", ShortcutGroup.Global),
+    ShortcutRow(WorkbenchShortcutId.Search, "快速搜索", "全局", ShortcutGroup.Global),
+    ShortcutRow(WorkbenchShortcutId.Help, "快捷键参考", "全局", ShortcutGroup.Global),
+    ShortcutRow(WorkbenchShortcutId.Settings, "打开设置", "全局", ShortcutGroup.Global),
+    ShortcutRow(WorkbenchShortcutId.Back, "关闭浮层 / 返回", "全局", ShortcutGroup.Global),
+    ShortcutRow(WorkbenchShortcutId.Refresh, "刷新当前页", "全局", ShortcutGroup.Global),
+    ShortcutRow(WorkbenchShortcutId.NewTopic, "新建帖子", "频道", ShortcutGroup.Global),
+    ShortcutRow(WorkbenchShortcutId.QuickPanel, "通知快捷面板", "全局", ShortcutGroup.Global),
+    ShortcutRow(
+        WorkbenchShortcutId.Destination,
+        "切换目的地（⌘1–⌘5）",
+        "全局",
+        ShortcutGroup.Reading,
+    ),
+    ShortcutRow(WorkbenchShortcutId.ListOnly, "仅显示列表", "阅读", ShortcutGroup.Reading),
+    ShortcutRow(WorkbenchShortcutId.ReadingPane, "显示阅读窗格", "阅读", ShortcutGroup.Reading),
+    ShortcutRow(WorkbenchShortcutId.PaneFocus, "切换窗格焦点", "阅读", ShortcutGroup.Reading),
+    ShortcutRow(WorkbenchShortcutId.ToggleRail, "展开 / 收起导航栏", "全局", ShortcutGroup.Window),
+    ShortcutRow(
+        WorkbenchShortcutId.ToggleSourceColumn,
+        "显示 / 隐藏来源栏",
+        "全局",
+        ShortcutGroup.Window,
+    ),
+    ShortcutRow(WorkbenchShortcutId.ThemeCycle, "切换主题", "全局", ShortcutGroup.Window),
+    ShortcutRow(WorkbenchShortcutId.NewWindow, "新建窗口", "全局", ShortcutGroup.Window),
 )
+
+/** Chords printed beside one action before the rest collapse into a `+N` count. */
+private const val MAX_INLINE_CHORDS = 2
 
 /**
  * 快捷键设置: a real rebindable table.
@@ -90,15 +138,23 @@ internal fun ShortcutPanel(
     if (rows.isEmpty()) {
         EmptyHint("没有匹配的快捷键。")
     } else {
-        ShortcutTable(
-            rows = rows,
-            overrides = overrides,
-            onCapture = { capture = it },
-            onReset = { row ->
-                onOverridesChange(clearShortcutOverride(overrides, row.id))
-                notice = "已恢复默认键位：${row.action}" to false
-            },
-        )
+        // Grouped, in [ShortcutGroup] order: a flat sixteen-row list made a reader scan the
+        // whole table to find the pane chords. A group with no surviving row prints nothing.
+        ShortcutGroup.entries.forEach { group ->
+            val groupRows = rows.filter { it.group == group }
+            if (groupRows.isNotEmpty()) {
+                SectionLabel(group.label)
+                ShortcutTable(
+                    rows = groupRows,
+                    overrides = overrides,
+                    onCapture = { capture = it },
+                    onReset = { row ->
+                        onOverridesChange(clearShortcutOverride(overrides, row.id))
+                        notice = "已恢复默认键位：${row.action}" to false
+                    },
+                )
+            }
+        }
     }
     notice?.let { (text, failed) ->
         BasicText(
@@ -233,12 +289,21 @@ private fun ShortcutTableRow(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(spacing.s4)) {
-            chords.forEach { chord ->
+            // Two chords fit beside the action; 切换目的地 holds five (⌘1–⌘5) and printing
+            // them all pushed the 更改 button out of the row. The remainder is stated as a
+            // count instead of being dropped silently.
+            chords.take(MAX_INLINE_CHORDS).forEach { chord ->
                 Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
                     // One cap per key: the board draws ⌘ and K separately, and a joined
                     // label would read as a single key.
                     chordKeycaps(chord).forEach { key -> ThreadKeycap(text = key) }
                 }
+            }
+            if (chords.size > MAX_INLINE_CHORDS) {
+                BasicText(
+                    "+${chords.size - MAX_INLINE_CHORDS}",
+                    style = typography.meta.copy(color = colors.inkMuted),
+                )
             }
         }
         ThreadButton(

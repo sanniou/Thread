@@ -160,25 +160,39 @@ class WorkspaceShortcutIntegrationTest {
     }
 
     @Test
-    fun commandTIsHandedToTheHostWindowPort() = runDesktopComposeUiTest(width = 1440, height = 900) {
-        var windows = 0
-        setContent {
-            WorkspaceTestHost(
-                channelDependencies = WorkspaceChannelDependencies(),
-                onNewWindow = { windows += 1 },
-            )
-        }
-        waitForIdle()
+    fun commandTAndCommandShiftTReachTheHostPorts() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            var windows = 0
+            var themeCycles = 0
+            setContent {
+                WorkspaceTestHost(
+                    channelDependencies = WorkspaceChannelDependencies(),
+                    onNewWindow = { windows += 1 },
+                    onCycleTheme = { themeCycles += 1 },
+                )
+            }
+            waitForIdle()
 
-        onNodeWithTag(ThreadChannelsTestTags.Page).performKeyInput {
-            keyDown(Key.CtrlLeft)
-            pressKey(Key.T)
-            keyUp(Key.CtrlLeft)
-        }
-        waitForIdle()
+            // ⌘T is 切换主题 (the board's binding); ⌘⇧T is the window that used to be on ⌘T.
+            onNodeWithTag(ThreadChannelsTestTags.Page).performKeyInput {
+                keyDown(Key.CtrlLeft)
+                pressKey(Key.T)
+                keyUp(Key.CtrlLeft)
+            }
+            waitForIdle()
+            assertEquals(1, themeCycles, "⌘T must reach the theme port")
+            assertEquals(0, windows, "⌘T must not open a window any more")
 
-        assertEquals(1, windows)
-    }
+            onNodeWithTag(ThreadChannelsTestTags.Page).performKeyInput {
+                keyDown(Key.CtrlLeft)
+                keyDown(Key.ShiftLeft)
+                pressKey(Key.T)
+                keyUp(Key.ShiftLeft)
+                keyUp(Key.CtrlLeft)
+            }
+            waitForIdle()
+            assertEquals(1, windows, "⌘⇧T must reach the window port")
+        }
 
     @Test
     fun aTextKeepsItsCharactersWhileTheWorkspaceListens() = runDesktopComposeUiTest(width = 1440, height = 900) {

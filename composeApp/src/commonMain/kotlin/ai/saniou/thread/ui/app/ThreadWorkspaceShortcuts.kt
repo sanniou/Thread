@@ -26,9 +26,35 @@ internal class ThreadWorkspaceShortcutActions(
     val compose: () -> Unit,
     val refresh: () -> Unit,
     val newWindow: (() -> Unit)?,
+    /** ⌘T — advances the reader's palette one step; null leaves the chord unhandled. */
+    val cycleTheme: (() -> Unit)?,
     val openSettings: () -> Unit,
     /** Closes the workspace overlay (login/sources/search/profile) when one is open. */
     val closeOverlay: () -> Boolean,
+)
+
+/**
+ * Builds the action set from the workspace's own state writes.
+ *
+ * Extracted so the workspace composable reads as layout: every branch of the key handler
+ * needs one of these lambdas, and they are all one-liners over state the workspace owns.
+ */
+internal fun threadWorkspaceShortcutActions(
+    openSearch: () -> Unit,
+    compose: () -> Unit,
+    refresh: () -> Unit,
+    newWindow: (() -> Unit)?,
+    cycleTheme: (() -> Unit)?,
+    openSettings: () -> Unit,
+    closeOverlay: () -> Boolean,
+): ThreadWorkspaceShortcutActions = ThreadWorkspaceShortcutActions(
+    openSearch = openSearch,
+    compose = compose,
+    refresh = refresh,
+    newWindow = newWindow,
+    cycleTheme = cycleTheme,
+    openSettings = openSettings,
+    closeOverlay = closeOverlay,
 )
 
 /**
@@ -85,6 +111,12 @@ internal fun handleThreadWorkspaceKey(
 
         WorkbenchShortcutId.Refresh -> {
             actions.refresh()
+            true
+        }
+
+        WorkbenchShortcutId.ThemeCycle -> {
+            val cycle = actions.cycleTheme ?: return false
+            cycle()
             true
         }
 

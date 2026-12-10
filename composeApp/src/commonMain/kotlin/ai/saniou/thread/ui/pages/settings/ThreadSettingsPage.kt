@@ -154,7 +154,10 @@ fun ThreadSettingsPage(
                 .padding(horizontal = spacing.s24, vertical = spacing.s20),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
+                // `widthIn` before `fillMaxWidth`, or the fill pins the width to the pane
+                // and the 720dp cap never applies — the same reversed-order bug that made
+                // the poll card stretch.
+                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.s20),
             ) {
                 when (activeSection) {
