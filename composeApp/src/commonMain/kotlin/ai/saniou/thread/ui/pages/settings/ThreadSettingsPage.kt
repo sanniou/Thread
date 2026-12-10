@@ -11,12 +11,14 @@ import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.coreui.platform.LocalCustomFontPort
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.model.connectivity.ConnectivityState
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.InterfaceFont
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
+import ai.saniou.thread.domain.repository.NotificationPreferencesRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.ui.pages.profile.ThreadModerationSupport
@@ -82,6 +84,8 @@ class ThreadSettingsDependencies(
     val moderation: ThreadModerationSupport? = null,
     /** Real offline download queue; null omits the 离线媒体 section. */
     val mediaDownloads: ai.saniou.thread.feature.media.downloads.MediaDownloadQueue? = null,
+    /** Per-category notification switches; null keeps the section honest and read-only. */
+    val notificationPreferencesRepository: NotificationPreferencesRepository? = null,
 )
 
 private enum class SettingsSection(val label: String, val icon: ThreadIconName) {
@@ -89,7 +93,8 @@ private enum class SettingsSection(val label: String, val icon: ThreadIconName) 
     Appearance("外观", ThreadIconName.Preview),
     Reading("阅读", ThreadIconName.Library),
     Downloads("离线媒体", ThreadIconName.Download),
-    Notifications("通知", ThreadIconName.Inbox),
+    Offline("离线模式", ThreadIconName.Info),
+    Notifications("通知", ThreadIconName.Notification),
     Shortcuts("快捷键", ThreadIconName.Search),
     Account("账号", ThreadIconName.Chat),
     Moderation("举报与审核", ThreadIconName.Comment),
@@ -108,6 +113,9 @@ private enum class SettingsSection(val label: String, val icon: ThreadIconName) 
 fun ThreadSettingsPage(
     dependencies: ThreadSettingsDependencies,
     modifier: Modifier = Modifier,
+    /** Live probe state; null keeps 离线模式 honest about having no probe. */
+    connectivityState: ConnectivityState? = null,
+    onRetryConnectivity: () -> Unit = {},
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -181,7 +189,18 @@ fun ThreadSettingsPage(
                     SettingsSection.Downloads -> dependencies.mediaDownloads?.let { queue ->
                         DownloadsPanel(queue)
                     } ?: EmptyHint("当前宿主没有接入下载队列")
-                    SettingsSection.Notifications -> NoticePanel()
+                    SettingsSection.Notifications -> dependencies.notificationPreferencesRepository?.let { repository ->
+                        NotificationsPanel(repository)
+                    } ?: Column(verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s20)) {
+                        // The section keeps its name even with nothing installed: an
+                        // untitled hint would leave the reader unsure what is missing.
+                        PanelTitle("通知设置", "选择哪些提醒、以什么方式送达")
+                        EmptyHint("当前宿主没有接入通知偏好存储")
+                    }
+                    SettingsSection.Offline -> OfflinePanel(
+                        state = connectivityState,
+                        onRetry = onRetryConnectivity,
+                    )
                     SettingsSection.Shortcuts -> ShortcutSettingsSection(
                         overrides = stored.shortcutOverrides,
                         repository = dependencies.appearanceRepository,
@@ -481,7 +500,9 @@ internal fun ToggleRow(
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

@@ -4,14 +4,21 @@ import ai.saniou.coreui.platform.BackgroundRefreshBridge
 import ai.saniou.coreui.platform.NotificationCategory
 import ai.saniou.coreui.platform.SystemNotificationService
 import ai.saniou.thread.domain.inbox.NotificationInboxSync
+import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.domain.model.inbox.InboxSummary
+import ai.saniou.thread.domain.model.settings.NotificationDelivery
+import ai.saniou.thread.domain.model.settings.NotificationPreferenceCategory
+import ai.saniou.thread.domain.model.settings.NotificationPreferences
+import ai.saniou.thread.domain.model.settings.notificationPreferenceCategoryOf
 import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /** Inbox notification copy resolved by the composition root (keeps holders Compose-free). */
@@ -51,6 +58,14 @@ data class ShellBootstrapDependencies(
      * immediate behavior.
      */
     val notificationCoalesceMillis: Long = 0L,
+    /**
+     * Per-category switches + delivery choice. The default keeps the legacy behavior
+     * (all categories, OS surface); a graph without a preferences store therefore
+     * does not silently stop notifying.
+     */
+    val notificationPreferences: () -> Flow<NotificationPreferences> = {
+        flowOf(NotificationPreferences.Default)
+    },
     val refreshIntervalMillis: Long = DEFAULT_REFRESH_INTERVAL_MILLIS,
 ) {
     companion object {
@@ -108,17 +123,31 @@ class ShellBootstrapCoordinator(
     private suspend fun observeInboxNotifications() {
         val service = dependencies.notificationService ?: return
         var lastUnread = -1
+        var lastByKind: Map<InboxKind, Int> = emptyMap()
         val summaries = dependencies.observeInboxSummary()
         val coalesced = if (dependencies.notificationCoalesceMillis > 0L) {
             summaries.debounce(dependencies.notificationCoalesceMillis)
         } else {
             summaries
         }
-        coalesced.collect { summary ->
+        combine(coalesced, dependencies.notificationPreferences()) { summary, preferences ->
+            summary to preferences
+        }.collect { (summary, preferences) ->
             if (lastUnread >= 0 && summary.unread > lastUnread) {
-                notifyInbox(service, summary.unread - lastUnread)
+                val delta = summary.unread - lastUnread
+                val increasedKinds = summary.unreadByKind.keys.filter { kind ->
+                    (summary.unreadByKind[kind] ?: 0) > (lastByKind[kind] ?: 0)
+                }
+                val categories = increasedKinds.map(::notificationPreferenceCategoryOf)
+                // An aggregate-only summary has no kind data; delivery still gates it.
+                val category = categories.firstOrNull { preferences.isCategoryEnabled(it) }
+                val anyAllowed = categories.isEmpty() || category != null
+                if (anyAllowed && preferences.delivery == NotificationDelivery.SYSTEM_NOTIFICATION) {
+                    notifyInbox(service, delta, category)
+                }
             }
             lastUnread = summary.unread
+            lastByKind = summary.unreadByKind
         }
     }
 
@@ -127,7 +156,11 @@ class ShellBootstrapCoordinator(
      * a service that throws must not take the collector down with it. Both cases are silent —
      * there is nothing truthful to show when the OS surface is unavailable.
      */
-    private suspend fun notifyInbox(service: SystemNotificationService, delta: Int) {
+    private suspend fun notifyInbox(
+        service: SystemNotificationService,
+        delta: Int,
+        preferenceCategory: NotificationPreferenceCategory?,
+    ) {
         val available = runCatching { service.isAvailable() }.getOrDefault(false)
         if (!available) return
         try {
@@ -140,9 +173,8 @@ class ShellBootstrapCoordinator(
                 },
                 deepLink = INBOX_DEEP_LINK,
                 notificationId = INBOX_NOTIFICATION_ID,
-                // Inbox unread is its own notification category: a user who silences
-                // 收件箱 must still see a failed download.
-                category = NotificationCategory.Inbox,
+                // The kind decides the OS channel; an aggregate-only delta stays Inbox.
+                category = osCategory(preferenceCategory),
             )
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -156,6 +188,13 @@ class ShellBootstrapCoordinator(
 
         /** Stable id: a newer unread bump replaces the previous inbox notification. */
         const val INBOX_NOTIFICATION_ID = "inbox-unread"
+
+        /** Preference kind → the OS channel the platform maps to its own surface. */
+        fun osCategory(category: NotificationPreferenceCategory?): NotificationCategory = when (category) {
+            NotificationPreferenceCategory.DIRECT_MESSAGE -> NotificationCategory.Chat
+            NotificationPreferenceCategory.SYSTEM -> NotificationCategory.System
+            else -> NotificationCategory.Inbox
+        }
     }
 }
 

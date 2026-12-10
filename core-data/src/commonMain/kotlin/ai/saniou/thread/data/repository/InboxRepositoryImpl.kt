@@ -192,7 +192,8 @@ class InboxRepositoryImpl(
     override fun observeSummary(): Flow<InboxSummary> = combine(
         db.inboxEventQueries.getInboxSummary().asFlow().mapToOne(ioDispatcher),
         db.inboxEventQueries.getInboxSourceCounts().asFlow().mapToList(ioDispatcher),
-    ) { summary, sources ->
+        db.inboxEventQueries.getUnreadInboxKindCounts().asFlow().mapToList(ioDispatcher),
+    ) { summary, sources, kinds ->
         InboxSummary(
             total = summary.totalCount.toInt(),
             unread = summary.unreadCount.toInt(),
@@ -205,6 +206,9 @@ class InboxRepositoryImpl(
                     muted = row.muted,
                 )
             },
+            unreadByKind = kinds.mapNotNull { row ->
+                InboxKind.entries.firstOrNull { it.name == row.kind }?.let { it to row.unreadCount.toInt() }
+            }.toMap(),
         )
     }
 

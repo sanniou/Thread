@@ -14,6 +14,7 @@ import ai.saniou.thread.ui.pages.compose.ComposeDraftState
 import ai.saniou.thread.ui.pages.compose.ComposeSubmission
 import ai.saniou.thread.ui.pages.compose.ThreadComposeDependencies
 import ai.saniou.thread.ui.pages.compose.ThreadComposePage
+import ai.saniou.thread.ui.shell.LocalThreadOffline
 import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.channels.ChannelItem
 import ai.saniou.thread.feature.channels.ChannelSource
@@ -73,6 +74,9 @@ internal fun ChannelComposeOverlay(
     val sourceId = source.id
     val channelId = channel.id
     val capabilities = source.capabilities
+    // The shell's probe, not the connector's timeout, decides whether a publish can be
+    // attempted. Offline submit fails immediately and keeps the editor content.
+    val offline = LocalThreadOffline.current
     val draftKey = remember(sourceId, channelId) {
         PostDraftKey(sourceId, PostDraftTargetKind.CHANNEL, channelId)
     }
@@ -121,9 +125,15 @@ internal fun ChannelComposeOverlay(
                 // The page only paints success or the failure's own sentence; the new topic's
                 // id belongs to the host, which re-reads the list instead of opening it blind.
                 onSubmit = { submission ->
-                    channelDependencies
-                        .publishTopicResult(sourceId, channelId, submission.toPostDraft())
-                        .map { published -> publishedTopic = published }
+                    if (offline) {
+                        Result.failure(
+                            IllegalStateException("当前离线，无法发布；内容仍保存在本机草稿"),
+                        )
+                    } else {
+                        channelDependencies
+                            .publishTopicResult(sourceId, channelId, submission.toPostDraft())
+                            .map { published -> publishedTopic = published }
+                    }
                 },
                 onSaveDraft = { state ->
                     channelDependencies.saveComposeDraft(

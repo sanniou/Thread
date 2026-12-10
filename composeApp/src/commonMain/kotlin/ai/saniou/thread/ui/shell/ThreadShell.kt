@@ -95,6 +95,8 @@ fun ThreadShell(
     accountName: String = "Thread",
     titleBarModifier: Modifier = Modifier,
     windowActions: ThreadWindowActions? = null,
+    /** Optional strip under the title bar (the offline banner); null paints nothing. */
+    banner: (@Composable () -> Unit)? = null,
     content: @Composable (ThreadShellClass) -> Unit,
 ) {
     val colors = ThreadTheme.colors
@@ -132,6 +134,7 @@ fun ThreadShell(
                     windowActions = windowActions,
                 )
                 HorizontalHairline()
+                banner?.invoke()
                 Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     if (!shellClass.bottomNavigation) {
                         DestinationRail(

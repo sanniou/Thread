@@ -2,6 +2,10 @@ package ai.saniou.thread.ui.pilot
 
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.thread.domain.model.settings.NotificationDelivery
+import ai.saniou.thread.domain.model.settings.NotificationPreferenceCategory
+import ai.saniou.thread.domain.model.settings.NotificationPreferences
+import ai.saniou.thread.domain.repository.NotificationPreferencesRepository
 import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
 import ai.saniou.thread.ui.pages.account.ThreadLoginPage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
@@ -24,12 +28,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import java.awt.image.BufferedImage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * E11, panel group 1: the four account/source surfaces plus the two settings sections that
@@ -201,14 +208,70 @@ class E11AccountSourceScreenshotTest {
     }
 
     /**
-     * The board draws 通知设置 with five category switches and a 系统通知/应用内横幅/邮件通知 radio
-     * group. This build has none of them: the desktop's only system notification is one tray
-     * balloon when the inbox unread total grows, and its dispatch reads no local preference.
-     * The panel says so instead of rendering write-only toggles, and this test fails if a
-     * switch ever appears without a reader for it.
+     * The panel now has two honest states and this tests both halves of the contract:
+     *
+     * - **with a preferences store** the six category switches and the
+     *   系统通知/应用内/关 radio group are real: every one of them writes the persisted
+     *   document the notification dispatcher reads;
+     * - **without one** the panel keeps the honest empty hint instead of painting
+     *   write-only toggles.
      */
     @Test
-    fun notificationSettingsHasNoInventedToggles() {
+    fun notificationSettingsWithPreferencesStoreShowsRealTogglesAndRadios() {
+        val preferences = E11NotificationPreferences()
+        runDesktopComposeUiTest(width = 1180, height = 620) {
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    Box(Modifier.fillMaxSize().background(ThreadTheme.colors.canvas)) {
+                        ThreadSettingsPage(
+                            dependencies = ThreadSettingsDependencies(
+                                appearanceRepository = WorkspaceAppearanceRepository(),
+                                settingsRepository = WorkspaceSettingsRepository(),
+                                accountRepository = E11AccountRepository(accounts = emptyList()),
+                                notificationPreferencesRepository = preferences,
+                            ),
+                        )
+                    }
+                }
+            }
+            waitForIdle()
+            onAllNodesWithText("通知").onFirst().performClick()
+            waitForIdle()
+
+            onNodeWithText("通知设置").assertExists()
+            // The six reader-facing categories and the three delivery choices are painted.
+            listOf("回复", "提及", "点赞", "关注", "私信", "系统").forEach { label ->
+                onNodeWithText(label).assertExists()
+            }
+            listOf("应用内", "系统通知", "关").forEach { label ->
+                onNodeWithText(label).assertExists()
+            }
+            // A switch writes the document the dispatcher reads ...
+            onNodeWithText("提及").performScrollTo().performClick()
+            waitForIdle()
+            assertTrue(
+                NotificationPreferenceCategory.MENTION in preferences.state.value.disabledCategories,
+                "a category switch must write the stored deny-list",
+            )
+            // ... and so does the delivery radio.
+            onNodeWithText("关").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(NotificationDelivery.OFF, preferences.state.value.delivery)
+            // The empty hint belongs to the no-store state only.
+            assertTrue(
+                onAllNodesWithText("当前宿主没有接入通知偏好存储").fetchSemanticsNodes().isEmpty(),
+                "a panel with a real store must not claim there is none",
+            )
+        }
+    }
+
+    /**
+     * Without a preferences store the panel must stay honest: no category row and no
+     * delivery radio, because there is nothing that would read them. This keeps the
+     * no-invented-toggles coverage the board-side screenshot relies on.
+     */
+    @Test
+    fun notificationSettingsWithoutPreferencesStoreKeepsTheHonestEmptyState() {
         runDesktopComposeUiTest(width = 1180, height = 620) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
@@ -228,18 +291,14 @@ class E11AccountSourceScreenshotTest {
             waitForIdle()
 
             onNodeWithText("通知设置").assertExists()
-            // The honest sentence, and the board's fake categories that must not exist.
-            onNodeWithText(
-                "本机没有按类型筛选的通知开关：桌面端唯一的系统提醒是收件箱出现新的未读时的托盘气泡。" +
-                    "回复、提及、赞与收藏等提醒是否产生、以什么方式送达，都由来源站点自己的通知设置决定。",
-            ).assertExists()
-            // No category row of any kind: the board's five switches are the exact strings
-            // below, and the panel must not paint one of them.
-            listOf("回复我的帖子", "@ 提及我", "收到赞与收藏", "系统通知", "活动与提醒", "邮件通知")
-                .forEach { boardLabel ->
+            onNodeWithText("当前宿主没有接入通知偏好存储").assertExists()
+            // No category row and no delivery choice of any kind: without a reader they
+            // would be write-only switches, which is exactly what this guards.
+            listOf("回复", "提及", "点赞", "关注", "私信", "系统", "应用内", "系统通知", "关")
+                .forEach { label ->
                     assertTrue(
-                        onAllNodesWithText(boardLabel).fetchSemanticsNodes().isEmpty(),
-                        "通知设置 must not paint $boardLabel: the dispatcher reads no such setting",
+                        onAllNodesWithText(label).fetchSemanticsNodes().isEmpty(),
+                        "通知设置 must not paint $label without a preferences store",
                     )
                 }
         }
@@ -321,5 +380,16 @@ class E11AccountSourceScreenshotTest {
             image = onNodeWithTag(tag).captureToImage().toAwtImage()
         }
         return image to gutter
+    }
+}
+
+/** In-memory notification document: the panel reads [observe] and writes [save]. */
+private class E11NotificationPreferences : NotificationPreferencesRepository {
+    val state = MutableStateFlow(NotificationPreferences.Default)
+
+    override fun observe(): Flow<NotificationPreferences> = state
+
+    override suspend fun save(preferences: NotificationPreferences) {
+        state.value = preferences
     }
 }

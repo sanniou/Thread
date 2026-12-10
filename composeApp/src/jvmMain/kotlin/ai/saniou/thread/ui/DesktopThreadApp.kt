@@ -1,5 +1,8 @@
 package ai.saniou.thread.ui
 
+import ai.saniou.coreui.platform.AppEntryController
+import ai.saniou.coreui.platform.LocalAppEntryController
+import ai.saniou.coreui.platform.LocalSystemNotificationService
 import ai.saniou.thread.DesktopAttachmentPicker
 import ai.saniou.thread.createAppDi
 import ai.saniou.thread.feature.media.DesktopImageCompressor
@@ -9,11 +12,14 @@ import ai.saniou.thread.feature.media.downloads.DesktopMediaDownloadStore
 import ai.saniou.thread.feature.media.downloads.MediaDownloadQueue
 import ai.saniou.thread.network.NetworkPolicyProvider
 import ai.saniou.thread.platform.DesktopCustomFontPort
+import ai.saniou.thread.platform.DesktopSystemNotificationService
 import ai.saniou.thread.platform.DesktopUserDataFileService
 import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.ui.app.ThreadApp
 import ai.saniou.thread.ui.shell.ThreadWindowActions
 import ai.saniou.thread.feature.app.shareLink
+import ai.saniou.thread.feature.app.rememberShellBootstrapCoordinator
+import ai.saniou.thread.feature.app.resolveThreadRepositories
 import ai.saniou.thread.feature.desktop.AwtResizeTarget
 import ai.saniou.thread.feature.desktop.DesktopWindowGeometry
 import ai.saniou.thread.feature.desktop.DesktopWindowResizer
@@ -31,6 +37,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,6 +96,31 @@ fun runThreadAppWindow(args: Array<String>) = application {
     }
     val density = remember { desktopWindowDensity() }
     val store = remember { DesktopWindowStateStore() }
+    // The process has one tray/notification surface and one app-entry queue: a second
+    // window is another view of the same app, not a second notifier.
+    val entryController = remember { AppEntryController() }
+    val systemNotifications = remember { DesktopSystemNotificationService(entryController) }
+    // ⌘T windows share one background coordinator: two would run two refresh loops and
+    // two inbox collectors over the same repositories. The host therefore owns its
+    // start/stop and passes the instance to every window below.
+    val bootstrapScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    val shellBootstrap = rememberShellBootstrapCoordinator(
+        repositories = remember(di) { resolveThreadRepositories(di) },
+        systemNotificationService = systemNotifications,
+        backgroundRefreshBridge = null,
+        scope = bootstrapScope,
+    )
+    DisposableEffect(shellBootstrap) {
+        shellBootstrap.start()
+        onDispose { shellBootstrap.stop() }
+    }
+    DisposableEffect(systemNotifications) {
+        // Creates the tray icon this process owns; a platform without a tray reports
+        // false and keeps the window's normal close-to-exit path. Balloons only appear
+        // when the inbox delta passes the notification preferences gate.
+        systemNotifications.startTray()
+        onDispose { systemNotifications.stopTray() }
+    }
     // Clamp before measuring: a monitor unplugged since the last run must not open the
     // window offscreen, and a corrupt document falls back to the centered default.
     val restored = remember(store, density) {
@@ -124,6 +158,21 @@ fun runThreadAppWindow(args: Array<String>) = application {
         resizable = true,
     ) {
         frame.set(window)
+        // The tray menu drives this window; bound per window so "显示/隐藏到托盘" always
+        // names the window the user is looking at, and "退出" runs the same teardown as
+        // the title-bar close.
+        SideEffect {
+            systemNotifications.trayActions.show = {
+                window.isVisible = true
+                window.toFront()
+            }
+            systemNotifications.trayActions.hide = { window.isVisible = false }
+            systemNotifications.trayActions.quit = {
+                persistGeometry()
+                runExitStorageCleanup(di)
+                exitApplication()
+            }
+        }
         val resizer = remember(window, density, store) {
             DesktopWindowResizer(
                 target = AwtResizeTarget(window),
@@ -150,28 +199,34 @@ fun runThreadAppWindow(args: Array<String>) = application {
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            ThreadApp(
-                di = di,
-                attachmentPicker = attachmentPicker,
-                customFontPort = customFontPort,
-                imageCompressor = imageCompressor,
-                voiceRecorder = voiceRecorder,
-                mediaDownloads = mediaDownloads,
-                onShare = { title, link -> shareService.shareLink(title, link) },
-                titleBarModifier = Modifier.threadWindowDrag(window),
-                windowActions = ThreadWindowActions(
-                    close = {
-                        persistGeometry()
-                        runExitStorageCleanup(di)
-                        exitApplication()
-                    },
-                    minimize = { window.minimize() },
-                    // Only the flag is stored at once; the live bounds of a maximized
-                    // frame are the screen's, so close/resize keeps the floating rect.
-                    maximize = { window.toggleMaximized() },
-                ),
-                onNewWindow = { extraWindows.add(nextWindowId[0]++) },
-            )
+            CompositionLocalProvider(
+                LocalSystemNotificationService provides systemNotifications,
+                LocalAppEntryController provides entryController,
+            ) {
+                ThreadApp(
+                    di = di,
+                    attachmentPicker = attachmentPicker,
+                    customFontPort = customFontPort,
+                    imageCompressor = imageCompressor,
+                    voiceRecorder = voiceRecorder,
+                    mediaDownloads = mediaDownloads,
+                    onShare = { title, link -> shareService.shareLink(title, link) },
+                    titleBarModifier = Modifier.threadWindowDrag(window),
+                    windowActions = ThreadWindowActions(
+                        close = {
+                            persistGeometry()
+                            runExitStorageCleanup(di)
+                            exitApplication()
+                        },
+                        minimize = { window.minimize() },
+                        // Only the flag is stored at once; the live bounds of a maximized
+                        // frame are the screen's, so close/resize keeps the floating rect.
+                        maximize = { window.toggleMaximized() },
+                    ),
+                    onNewWindow = { extraWindows.add(nextWindowId[0]++) },
+                    shellBootstrap = shellBootstrap,
+                )
+            }
             DesktopResizeZones(resizer = resizer)
         }
     }
@@ -194,6 +249,9 @@ fun runThreadAppWindow(args: Array<String>) = application {
                     voiceRecorder = voiceRecorder,
                     mediaDownloads = mediaDownloads,
                     onShare = { title, link -> shareService.shareLink(title, link) },
+                    // The process owns one coordinator; a second window is another view,
+                    // not a second set of background loops.
+                    shellBootstrap = shellBootstrap,
                 )
             }
         }

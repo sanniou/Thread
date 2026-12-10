@@ -95,6 +95,12 @@ data class InboxSummary(
     val unread: Int = 0,
     val muted: Int = 0,
     val sourceCounts: List<InboxSourceCount> = emptyList(),
+    /**
+     * Unread totals per row kind, used to decide which notification switch a delta
+     * belongs to. Empty when the store cannot group (a fake or an older graph); the
+     * notification gate then falls back to delivery-only.
+     */
+    val unreadByKind: Map<InboxKind, Int> = emptyMap(),
 )
 
 /**

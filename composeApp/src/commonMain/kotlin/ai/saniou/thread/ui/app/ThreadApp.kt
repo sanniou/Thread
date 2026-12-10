@@ -14,6 +14,9 @@ import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.data.connectivity.DefaultConnectivityRepository
+import ai.saniou.thread.domain.model.connectivity.ConnectivityProbe
+import ai.saniou.thread.domain.repository.ConnectivityRepository
 import ai.saniou.thread.feature.settings.SettingsAppearanceMapper
 import ai.saniou.thread.feature.settings.nextThemeMode
 import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
@@ -25,8 +28,10 @@ import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.coreui.platform.CustomFontPort
+import ai.saniou.coreui.platform.LocalBackgroundRefreshBridge
 import ai.saniou.coreui.platform.LocalCustomFontPort
 import ai.saniou.coreui.platform.LocalMediaFileService
+import ai.saniou.coreui.platform.LocalSystemNotificationService
 import ai.saniou.thread.feature.media.ImageCompressor
 import ai.saniou.thread.feature.media.LocalImageCompressor
 import ai.saniou.thread.feature.media.LocalVoiceRecorder
@@ -38,7 +43,9 @@ import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPaneWidths
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadWindowActions
+import ai.saniou.thread.feature.app.rememberShellBootstrapCoordinator
 import ai.saniou.thread.feature.app.resolveThreadRepositories
+import ai.saniou.thread.app.ShellBootstrapCoordinator
 import ai.saniou.thread.feature.wiring.DomainChannelDependencies
 import ai.saniou.thread.feature.wiring.DomainContentBlockFilter
 import ai.saniou.thread.feature.wiring.DomainFeedDependencies
@@ -46,6 +53,7 @@ import ai.saniou.thread.feature.wiring.DomainThreadDependencies
 import ai.saniou.thread.feature.wiring.PostBookmarkWriter
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.CompositionLocalProvider
@@ -98,9 +106,46 @@ fun ThreadApp(
      * then left unhandled instead of being swallowed by a no-op.
      */
     onNewWindow: (() -> Unit)? = null,
+    /**
+     * The shell's background coordinator. A host that opens several product windows over
+     * one process hoists a single instance and owns its start/stop (two instances would
+     * start two refresh loops over the same repositories); null creates and owns one here.
+     */
+    shellBootstrap: ShellBootstrapCoordinator? = null,
 ) {
     val repositories = remember(di) { resolveThreadRepositories(di) }
     val appearanceScope = rememberCoroutineScope()
+    // The shell's long-lived background concerns live behind one coordinator: the reader
+    // schedule, the server-notification loop, the refresh bridge and the inbox collector
+    // whose delivery the persisted NotificationPreferences gate. The host-supplied service
+    // and bridge are the real platform ports; a host without them still refreshes and
+    // simply has no OS surface for the notification.
+    val bootstrapScope = rememberCoroutineScope()
+    val bootstrap = shellBootstrap ?: rememberShellBootstrapCoordinator(
+        repositories = repositories,
+        systemNotificationService = LocalSystemNotificationService.current,
+        backgroundRefreshBridge = LocalBackgroundRefreshBridge.current,
+        scope = bootstrapScope,
+    )
+    DisposableEffect(bootstrap, shellBootstrap) {
+        // A hoisted instance belongs to its host; only the instance created here is
+        // started and stopped here.
+        val owned = shellBootstrap == null
+        if (owned) bootstrap.start()
+        onDispose { if (owned) bootstrap.stop() }
+    }
+    // One app-scoped connectivity owner: the shell banner, Settings ▸ 离线模式 and the
+    // reconnect refresh all read this instance; a graph without a probe stays UNKNOWN.
+    val connectivityScope = rememberCoroutineScope()
+    val connectivity: ConnectivityRepository? = remember(di, connectivityScope) {
+        runCatching { di.direct.instance<ConnectivityProbe>() }.getOrNull()?.let { probe ->
+            DefaultConnectivityRepository(probe = probe, scope = connectivityScope)
+        }
+    }
+    DisposableEffect(connectivity) {
+        connectivity?.start()
+        onDispose { connectivity?.stop() }
+    }
     val clipboard = rememberThreadClipboard()
     // The image viewer's save/copy port. `rememberPlatformMediaFileService` is the only
     // implementation of the platform contract (desktop writes through the real save dialog;
@@ -328,6 +373,7 @@ fun ThreadApp(
                 settingsRepository = repositories.settingsRepository,
                 accountRepository = repositories.accountRepository,
                 mediaDownloads = mediaDownloads,
+                notificationPreferencesRepository = repositories.notificationPreferencesRepository,
             ),
             loginDependencies = ThreadLoginDependencies(
                 loginRepository = repositories.loginRepository,
@@ -354,6 +400,7 @@ fun ThreadApp(
             sourceRepository = repositories.sourceRepository,
             subscriptionRepository = repositories.subscriptionRepository,
             chatConnectors = chatConnectors,
+            connectivityRepository = connectivity,
             modifier = modifier,
             mode = effectiveMode,
             accent = accentHue,

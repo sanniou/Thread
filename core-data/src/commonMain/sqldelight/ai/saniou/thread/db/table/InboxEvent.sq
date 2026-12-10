@@ -109,6 +109,12 @@ FROM InboxEventEntity
 GROUP BY sourceId
 ORDER BY unreadCount DESC, sourceId;
 
+getUnreadInboxKindCounts:
+SELECT kind, count(*) AS unreadCount
+FROM InboxEventEntity
+WHERE readAt IS NULL AND muted = 0
+GROUP BY kind;
+
 getInboxEvent:
 SELECT * FROM InboxEventEntity WHERE id = :id;
 

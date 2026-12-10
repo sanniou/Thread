@@ -39,6 +39,10 @@ import ai.saniou.thread.data.repository.InboxRepositoryImpl
 import ai.saniou.thread.data.repository.ContentLinkRepositoryImpl
 import ai.saniou.thread.data.repository.SmartCollectionRepositoryImpl
 import ai.saniou.thread.data.repository.AppearanceRepositoryImpl
+import ai.saniou.thread.data.repository.NotificationPreferencesRepositoryImpl
+import ai.saniou.thread.data.connectivity.createPlatformConnectivityProbe
+import ai.saniou.thread.domain.model.connectivity.ConnectivityProbe
+import ai.saniou.thread.domain.repository.NotificationPreferencesRepository
 import ai.saniou.thread.data.repository.SearchHistoryRepositoryImpl
 import ai.saniou.thread.data.repository.SocialRepositoryImpl
 import ai.saniou.thread.data.repository.SubscriptionRepositoryImpl
@@ -463,6 +467,12 @@ val dataModule = DI.Module("dataModule") {
     bind<ContentLinkRepository>() with singleton { ContentLinkRepositoryImpl(instance(), instance()) }
     bind<SmartCollectionRepository>() with singleton { SmartCollectionRepositoryImpl(instance(), instance()) }
     bind<AppearanceRepository>() with singleton { AppearanceRepositoryImpl(instance()) }
+    bind<NotificationPreferencesRepository>() with singleton {
+        NotificationPreferencesRepositoryImpl(instance())
+    }
+    // The repository is constructed by the composition root with its scope; the graph
+    // only owns the platform probe.
+    bind<ConnectivityProbe>() with singleton { createPlatformConnectivityProbe() }
     // 本机搜索词历史：一行 settings JSON，没有新表也没有 schema 迁移。
     bind<SearchHistoryRepository>() with singleton { SearchHistoryRepositoryImpl(instance()) }
     bind<SocialRepository>() with singleton { SocialRepositoryImpl(instance(), instance()) }

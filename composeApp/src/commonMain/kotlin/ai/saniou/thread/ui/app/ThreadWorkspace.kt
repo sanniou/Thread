@@ -13,6 +13,9 @@ import ai.saniou.coreui.design.tokens.ThreadAccent
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.thread.domain.model.connectivity.ConnectivityState
+import ai.saniou.thread.domain.model.connectivity.ConnectivityStatus
+import ai.saniou.thread.domain.repository.ConnectivityRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
@@ -53,6 +56,9 @@ import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
 import ai.saniou.thread.ui.pages.settings.threadAccountSecurityOpener
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.feature.shell.WorkbenchShortcuts
+import ai.saniou.thread.ui.shell.ThreadOfflineBanner
+import ai.saniou.thread.ui.shell.LocalThreadOffline
+import ai.saniou.thread.ui.shell.reconnectSignals
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadShell
 import ai.saniou.thread.ui.shell.ThreadShellClass
@@ -67,6 +73,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -109,6 +116,8 @@ fun ThreadWorkspace(
     sourceRepository: SourceRepository? = null,
     subscriptionRepository: SubscriptionRepository? = null,
     chatConnectors: List<SourceChatConnector>,
+    /** Real connectivity owner; null keeps the shell at UNKNOWN and paints no banner. */
+    connectivityRepository: ConnectivityRepository? = null,
     initialDestination: ThreadDestination = ThreadDestination.Home,
     modifier: Modifier = Modifier,
     mode: ThreadThemeMode = ThreadThemeMode.Paper,
@@ -134,6 +143,7 @@ fun ThreadWorkspace(
     onShareImage: ((String) -> Unit)? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
+    val scope = rememberCoroutineScope()
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
     // Tag page target, paired with [WorkspaceSurface.Tag]; kept out of the enum so the
     // surface itself stays a constant.
@@ -160,6 +170,21 @@ fun ThreadWorkspace(
     val textInputFocus = rememberThreadTextInputFocusTracker()
     // Bumped by the refresh chord; every mounted page reloads itself through this key.
     var refreshTick by remember { mutableStateOf(0) }
+    // The last probe result, collected once for the banner, Settings ▸ 离线模式 and the
+    // pages that must not start a network read they know cannot finish.
+    val connectivityState by produceState<ConnectivityState?>(
+        initialValue = connectivityRepository?.state?.value,
+        connectivityRepository,
+    ) {
+        val repository = connectivityRepository ?: return@produceState
+        repository.state.collect { value = it }
+    }
+    val offline = connectivityState?.status == ConnectivityStatus.OFFLINE
+    // A real OFFLINE → ONLINE transition refreshes the mounted page. UNKNOWN → ONLINE is
+    // the first probe, not a reconnect, so it does not bump the counter.
+    LaunchedEffect(connectivityRepository) {
+        connectivityRepository?.state?.reconnectSignals()?.collect { refreshTick += 1 }
+    }
     var pendingCompose by remember { mutableStateOf(false) }
     val imageViewer = remember { ThreadImageViewerState() }
     // Reader Notify effects (已复制 / 举报失败) need this host, or the store drops them.
@@ -214,8 +239,7 @@ fun ThreadWorkspace(
         settingsDependencies, loginDependencies, sourcesDependencies, search, profileLoader,
         settingsSources, availableSources, settingsUriHandler, moderationSupport, openProfile,
         settingsDependencies.mediaDownloads,
-    ) {
-        ThreadSettingsDependencies(
+    ) {        ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
             settingsRepository = settingsDependencies.settingsRepository,
             accountRepository = settingsDependencies.accountRepository,
@@ -227,6 +251,7 @@ fun ThreadWorkspace(
             onOpenProfile = openProfile?.let { open -> { id -> id?.let { open(it, null) } } },
             onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
             mediaDownloads = settingsDependencies.mediaDownloads,
+            notificationPreferencesRepository = settingsDependencies.notificationPreferencesRepository,
             onOpenAccountSecurity = settingsDependencies.onOpenAccountSecurity
                 ?: threadAccountSecurityOpener(
                     sources = settingsSources,
@@ -312,6 +337,7 @@ fun ThreadWorkspace(
         CompositionLocalProvider(
             LocalThreadImageOpener provides imageOpener,
             LocalThreadTextInputFocusTracker provides textInputFocus,
+            LocalThreadOffline provides offline,
             // Any tag chip under the workspace opens the real tag page; a preview without a
             // feed surface leaves the local null and the chip stays a label.
             LocalThreadTagOpener provides { target ->
@@ -384,12 +410,26 @@ fun ThreadWorkspace(
             unreadBadges = unreadBadges,
             titleBarModifier = titleBarModifier,
             windowActions = windowActions,
+            banner = if (offline) {
+                {
+                    ThreadOfflineBanner(
+                        onRetry = {
+                            connectivityRepository?.let { repository ->
+                                scope.launch { repository.checkNow() }
+                            }
+                        },
+                    )
+                }
+            } else {
+                null
+            },
             modifier = Modifier.fillMaxSize(),
         ) { shellClass ->
             when (destination) {
                 ThreadDestination.Home -> ThreadHomePage(
                     dependencies = homeDependencies,
                     refreshRequest = refreshTick,
+                    isOffline = offline,
                 )
 
                 ThreadDestination.Channels -> ThreadChannelsPage(
@@ -447,7 +487,15 @@ fun ThreadWorkspace(
                     refreshRequest = refreshTick,
                 )
 
-                ThreadDestination.Settings -> ThreadSettingsPage(dependencies = settings)
+                ThreadDestination.Settings -> ThreadSettingsPage(
+                    dependencies = settings,
+                    connectivityState = connectivityState,
+                    onRetryConnectivity = {
+                        connectivityRepository?.let { repository ->
+                            scope.launch { repository.checkNow() }
+                        }
+                    },
+                )
             }
         }
         ThreadImageViewerHost(state = imageViewer, onShare = onShareImage)

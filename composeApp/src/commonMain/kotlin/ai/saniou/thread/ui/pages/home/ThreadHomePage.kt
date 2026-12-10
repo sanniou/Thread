@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.first
 
+internal const val OFFLINE_NOTICE =
+    "当前离线：以上是本机缓存的推荐；恢复连接后会自动刷新。"
+
 /** Everything the home dashboard reads; all of it is persisted user data. */
 class ThreadHomeDependencies(
     val historyRepository: HistoryRepository,
@@ -100,6 +103,11 @@ fun ThreadHomePage(
      * exactly like 换一批, so the chord refreshes what is actually on screen.
      */
     refreshRequest: Int = 0,
+    /**
+     * The shell probe says the link is down. Home must not start an aggregate read that
+     * would spin forever; it paints the last successful batch plus an honest notice.
+     */
+    isOffline: Boolean = false,
 ) {
     var tab by remember { mutableStateOf(HomeTab.Recommended) }
     val recent by produceState(initialValue = emptyList<HistoryItem>()) {
@@ -133,11 +141,25 @@ fun ThreadHomePage(
     }
     // Identity of the batch currently on screen, so "a different page" is a fact, not a hope.
     var shownBatch by remember { mutableStateOf<List<String>>(emptyList()) }
+    // The last successful aggregate batch survives an offline switch; this is the cached
+    // content the reader sees instead of a skeleton.
+    var cachedTopics by remember { mutableStateOf<List<Topic>>(emptyList()) }
     val recommended by produceState(
         initialValue = HomeTopics(),
         dependencies.sourceRepository,
         batchReads,
+        isOffline,
     ) {
+        if (isOffline) {
+            batchLoading = false
+            value = HomeTopics(
+                topics = cachedTopics,
+                error = OFFLINE_NOTICE,
+                loading = false,
+                hasMore = false,
+            )
+            return@produceState
+        }
         val repository = dependencies.sourceRepository ?: return@produceState
         val requested = batchPage
         var served = requested
@@ -152,7 +174,10 @@ fun ThreadHomePage(
         val keys = read.topics.map { "${it.sourceId}:${it.id}" }
         noMoreBatches = read.error == null &&
             (keys.isEmpty() || keys == shownBatch || !read.hasMore)
-        if (keys.isNotEmpty()) shownBatch = keys
+        if (keys.isNotEmpty()) {
+            shownBatch = keys
+            cachedTopics = read.topics
+        }
         // The cursor follows the page that was actually served, so a wrap continues at page
         // 2 rather than marching past pages the repository already refused.
         batchPage = if (noMoreBatches) 1 else served + 1
@@ -162,8 +187,13 @@ fun ThreadHomePage(
         initialValue = null,
         tab,
         dependencies.sourceRepository,
+        isOffline,
     ) {
         if (tab == HomeTab.Hot) {
+            if (isOffline) {
+                value = HomeTopics(error = OFFLINE_NOTICE, loading = false, hasMore = false)
+                return@produceState
+            }
             val repository = dependencies.sourceRepository ?: return@produceState
             value = readTopics {
                 repository.getAggregatedFeedFiltered(page = 1, filter = FeedFilter.HOT)
@@ -174,7 +204,7 @@ fun ThreadHomePage(
     // 换一批 is only offered while a *different* page can still be asked for; once the
     // aggregate is exhausted the hero says 没有更多推荐 instead of re-reading the same rows.
     val onShuffle: (() -> Unit)? = when {
-        dependencies.sourceRepository == null || noMoreBatches -> null
+        isOffline || dependencies.sourceRepository == null || noMoreBatches -> null
         else -> {
             {
                 if (!batchLoading) {
@@ -193,6 +223,7 @@ fun ThreadHomePage(
         dependencies.sourceRepository,
     ) {
         val repository = dependencies.sourceRepository ?: return@produceState
+        if (isOffline) return@produceState
         value = runCatching {
             repository.getAvailableSources()
                 .filter { it.capabilities.supportsChannelFollow }

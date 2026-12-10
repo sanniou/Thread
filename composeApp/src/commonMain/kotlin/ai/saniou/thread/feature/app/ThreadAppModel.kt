@@ -19,6 +19,7 @@ import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.NoChannelUnreadRepository
+import ai.saniou.thread.domain.repository.NotificationPreferencesRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.ProductActionExecutor
 import ai.saniou.thread.domain.repository.ReactionRepository
@@ -87,6 +88,8 @@ internal class ThreadRepositories(
     val accountRepository: AccountRepository,
     val loginRepository: LoginRepository,
     val appearanceRepository: AppearanceRepository,
+    /** Per-category notification switches; null only in a graph without the binding. */
+    val notificationPreferencesRepository: NotificationPreferencesRepository?,
     val inboxRepository: InboxRepository,
     val historyRepository: HistoryRepository,
     val channelRepository: ChannelRepository,
@@ -154,6 +157,9 @@ internal fun resolveThreadRepositories(di: DI): ThreadRepositories = ThreadRepos
     accountRepository = di.direct.instance(),
     loginRepository = di.direct.instance(),
     appearanceRepository = di.direct.instance(),
+    notificationPreferencesRepository = runCatching {
+        di.direct.instance<NotificationPreferencesRepository>()
+    }.getOrNull(),
     inboxRepository = di.direct.instance(),
     historyRepository = di.direct.instance(),
     channelRepository = di.direct.instance(),
