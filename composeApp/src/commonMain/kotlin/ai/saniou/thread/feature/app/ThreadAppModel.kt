@@ -11,12 +11,14 @@ import ai.saniou.thread.domain.repository.ActivityCenterRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.ChannelRepository
+import ai.saniou.thread.domain.repository.ChannelUnreadRepository
 import ai.saniou.thread.domain.repository.ContentBlockPreferencesRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.GlobalSearchRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.LoginRepository
+import ai.saniou.thread.domain.repository.NoChannelUnreadRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.ProductActionExecutor
 import ai.saniou.thread.domain.repository.ReactionRepository
@@ -87,6 +89,12 @@ internal class ThreadRepositories(
     val inboxRepository: InboxRepository,
     val historyRepository: HistoryRepository,
     val channelRepository: ChannelRepository,
+    /**
+     * Real per-channel unread totals from the local topic cache; the only source of the
+     * rail's 版块 badge. A graph that cannot count them binds [NoChannelUnreadRepository],
+     * which reports nothing rather than inventing a count.
+     */
+    val channelUnreadRepository: ChannelUnreadRepository,
     /** NMB's cloud subscription set; null when the graph does not bind it. */
     val subscriptionRepository: SubscriptionRepository?,
     val readLaterRepository: ReadLaterRepository,
@@ -144,6 +152,8 @@ internal fun resolveThreadRepositories(di: DI): ThreadRepositories = ThreadRepos
     inboxRepository = di.direct.instance(),
     historyRepository = di.direct.instance(),
     channelRepository = di.direct.instance(),
+    channelUnreadRepository = runCatching { di.direct.instance<ChannelUnreadRepository>() }
+        .getOrDefault(NoChannelUnreadRepository),
     subscriptionRepository = runCatching { di.direct.instance<SubscriptionRepository>() }.getOrNull(),
     readLaterRepository = di.direct.instance(),
     bookmarkRepository = di.direct.instance(),

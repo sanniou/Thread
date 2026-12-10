@@ -83,8 +83,8 @@ import androidx.compose.ui.unit.dp
  * at a time; one that has not been built yet says so and offers a real way back rather than
  * painting placeholder rows.
  *
- * @param unreadBadges real per-destination counts; the desktop host supplies the inbox
- * unread total, and an empty map simply paints no badge.
+ * @param unreadBadges real per-destination counts: the inbox's own unread summary and the
+ * channels' cached-topic unread sum. An empty map (or a zero entry) simply paints no badge.
  */
 @Composable
 fun ThreadWorkspace(

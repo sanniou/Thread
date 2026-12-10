@@ -29,8 +29,8 @@ import kotlinx.coroutines.flow.flowOf
 
 /**
  * Inbox three-pane parity: at ≥1024dp the rail, the event list and the detail column are
- * on screen together, the detail prints the event's own fields, and the action is the one
- * the model can support (a stored body → 打开原帖, no body → 打开原帖查看).
+ * on screen together, the detail prints the event's own fields, and the one action keeps the
+ * board's 打开原帖 whether or not a stored body was found.
  */
 @OptIn(ExperimentalTestApi::class)
 class InboxThreePaneTest {
@@ -114,7 +114,9 @@ class InboxThreePaneTest {
         waitForIdle()
 
         onNodeWithText("这条消息没有存正文，打开原帖查看完整内容。").assertExists()
-        onNodeWithText("打开原帖查看").assertExists()
+        // The limitation is the sentence above; the button still names the one real action.
+        onNodeWithText("打开原帖").assertExists()
+        onNodeWithText("打开原帖查看").assertDoesNotExist()
     }
 
     @Test

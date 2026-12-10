@@ -100,6 +100,29 @@ class ThreadReaderParityTest {
         }
 
     @Test
+    fun anImageLessTopicDrawsNoCoverBand() =
+        runDesktopComposeUiTest(width = 1200, height = 900) {
+            showReader()
+            onNodeWithTag(ThreadReaderCoverTag).assertDoesNotExist()
+        }
+
+    @Test
+    fun theTopicsOwnCoverDrawsAboveTheTitle() =
+        runDesktopComposeUiTest(width = 1200, height = 900) {
+            val base = previewThreadState()
+            val state = base.copy(
+                header = base.header?.copy(coverUrl = "https://example.test/cover.jpg"),
+            )
+            showReader(state = state)
+            onNodeWithTag(ThreadReaderCoverTag).assertExists()
+            val cover = onNodeWithTag(ThreadReaderCoverTag).getUnclippedBoundsInRoot()
+            // The title block sits below the band, so the copy never rides on the photo.
+            val title = onAllNodesWithText("Thread 2.0 的阅读列应该多宽？")[0]
+                .getUnclippedBoundsInRoot()
+            assertTrue(cover.bottom <= title.top, "the cover is not above the title")
+        }
+
+    @Test
     fun floorsKeepTheirNumberInAGutterAndDropTheReplyGlyph() =
         runDesktopComposeUiTest(width = 1200, height = 900) {
             val base = previewThreadState()

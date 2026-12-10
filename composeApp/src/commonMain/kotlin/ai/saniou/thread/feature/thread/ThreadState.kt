@@ -24,6 +24,11 @@ data class ThreadHeader(
     val authorName: String = "",
     /** The topic author's real avatar URL, or blank when the source reported none. */
     val authorAvatarUrl: String = "",
+    /**
+     * The topic's own cover photo (`Topic.images.first()`); blank when the payload had none,
+     * so the reader draws no band instead of a stock picture or a placeholder rectangle.
+     */
+    val coverUrl: String = "",
     val replyCount: Long = 0,
     val viewCount: Long? = null,
     val lastReplyLabel: String? = null,

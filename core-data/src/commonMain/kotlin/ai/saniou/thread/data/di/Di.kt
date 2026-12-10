@@ -8,6 +8,7 @@ import ai.saniou.thread.data.repository.FavoriteRepositoryImpl
 import ai.saniou.thread.data.repository.FeedRepositoryImpl
 import ai.saniou.thread.data.repository.SourceRepositoryImpl
 import ai.saniou.thread.data.repository.ChannelRepositoryImpl
+import ai.saniou.thread.data.repository.ChannelUnreadRepositoryImpl
 import ai.saniou.thread.data.repository.ContentBlockPreferencesRepositoryImpl
 import ai.saniou.thread.data.repository.ContentBlockRepositoryImpl
 import ai.saniou.thread.data.repository.HistoryRepositoryImpl
@@ -105,6 +106,7 @@ import ai.saniou.thread.domain.repository.ReportRepository
 import ai.saniou.thread.domain.repository.TopicHubRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.ChannelRepository
+import ai.saniou.thread.domain.repository.ChannelUnreadRepository
 import ai.saniou.thread.domain.repository.ContentBlockPreferencesRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
@@ -511,6 +513,8 @@ val dataModule = DI.Module("dataModule") {
             instance(),
         )
     }
+    // One grouped read over the Topic cache; the rail's 版块 badge is its only consumer.
+    bind<ChannelUnreadRepository>() with singleton { ChannelUnreadRepositoryImpl(instance()) }
 
     // Versioned user-data backup with a real common WebDAV transport.
     bindSingleton<UserDataRemoteTransport> { WebDavSyncTransport(instance()) }

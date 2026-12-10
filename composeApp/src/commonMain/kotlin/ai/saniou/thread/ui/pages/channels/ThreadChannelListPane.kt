@@ -69,8 +69,11 @@ internal enum class ThreadChannelScope(val id: String, val label: String) {
  * Header: 推荐 · 关注 segmented control, the 发帖 `+` (only when the host can really publish
  * to the selected board), and the 版块 button that opens the directory modal. The fixed
  * source switcher is gone from this header; it lives in the modal. Rows use the catalog's
- * real logo/emoji, description and topic/post counts — the board's unread dot and daily
- * counter have no field in this catalog, so neither is painted.
+ * real logo/emoji, description and topic/post counts. The catalog itself carries no unread
+ * field, but a channel's real unread total *is* derivable from the cached topics' local read
+ * markers (`ChannelUnreadRepository`); that aggregate feeds the rail's 版块 badge. This row
+ * paints no dot yet, and the board's daily counter has no data source at all, so neither is
+ * invented here.
  */
 @Composable
 internal fun ThreadChannelListPane(

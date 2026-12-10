@@ -132,8 +132,9 @@ internal fun InboxKindRail(
  *
  * The stored model has no body column (`InboxEventEntity` carries title + summary), so
  * [body] is the stored summary when it says something the row sentence does not, and null
- * otherwise. A null body is never filled with prose — [hasBody] false switches the action
- * to 打开原帖查看 and the pane to an explicit "no body stored" line.
+ * otherwise. A null body is never filled with prose: the pane prints an explicit "no body
+ * stored" line and the action keeps the board's 打开原帖, because it opens the same source
+ * either way — the missing body is the sentence's job, not a longer button label's.
  */
 internal data class InboxDetailModel(
     val sentence: String,
@@ -145,7 +146,12 @@ internal data class InboxDetailModel(
     val canOpen: Boolean,
 ) {
     val hasBody: Boolean get() = !body.isNullOrBlank()
-    val actionLabel: String get() = if (hasBody) "打开原帖" else "打开原帖查看"
+
+    /**
+     * The pane's one action. It always leaves for the original post, so the board's short
+     * 打开原帖 is the whole truth; a longer 打开原帖查看 implied a different action it never had.
+     */
+    val actionLabel: String get() = "打开原帖"
 }
 
 internal fun inboxDetailModel(

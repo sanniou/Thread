@@ -228,6 +228,16 @@ fun ThreadApp(
             }
         }
     }
+    // 版块 badge: the sum of the channels' real unread totals, which come from one grouped
+    // read over the local Topic cache (ChannelUnreadRepository). A cache with no unread
+    // topic paints no badge; nothing here is inferred from a channel catalog.
+    val channelsUnread by produceState(initialValue = 0) {
+        runCatching {
+            repositories.channelUnreadRepository.observeUnreadCounts().collect { counts ->
+                value = counts.sumOf { it.unread }
+            }
+        }
+    }
 
     // Appearance preferences are installed as composition locals above the workspace:
     // `ThreadTheme` and the reader pages consume them without every page signature
@@ -277,7 +287,7 @@ fun ThreadApp(
             modifier = modifier,
             mode = effectiveMode,
             reducedMotion = reducedMotion,
-            unreadBadges = if (unread > 0) mapOf(ThreadDestination.Inbox to unread) else emptyMap(),
+            unreadBadges = threadRailUnreadBadges(unread, channelsUnread),
             titleBarModifier = titleBarModifier,
             windowActions = windowActions,
             channelsPaneWidths = channelsPaneWidths,
@@ -288,6 +298,26 @@ fun ThreadApp(
             onCycleTheme = cycleTheme,
         )
     }
+}
+
+/**
+ * 侧栏未读角标, built only from the destinations that own a persisted total.
+ *
+ * 动态 stays absent on purpose: there is no persisted projection over the 动态 connector
+ * query's own rows; the reader article cache (`ArticleEntity.isRead`, counted per source by
+ * `getArticleCounts` and aggregated for the storage report by `getReaderCacheStats`) is a
+ * separate source and is not counted here. That cache backs the reader page and the flat
+ * `TimelineItem` timeline, not the `Source.getFeedPage` rows this destination renders, so
+ * counting it would label 动态 with rows it never shows.
+ *
+ * The rail clamps a large count to `99+`; the values here stay the real totals.
+ */
+internal fun threadRailUnreadBadges(
+    inboxUnread: Int,
+    channelsUnread: Int,
+): Map<ThreadDestination, Int> = buildMap {
+    if (inboxUnread > 0) put(ThreadDestination.Inbox, inboxUnread)
+    if (channelsUnread > 0) put(ThreadDestination.Channels, channelsUnread)
 }
 
 /**

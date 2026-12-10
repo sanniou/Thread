@@ -226,6 +226,14 @@ LIMIT :limit OFFSET :offset;
 countTopicsByUserHash:
 SELECT count(*) FROM Topic WHERE sourceId = :sourceId AND authorId = :authorId;
 
+-- 每个板块的真实未读数：本地两个已读标记都缺席的主题。
+-- 一次 GROUP BY 扫描缓存表即可，不需要逐板块读取主题列表。
+countUnreadTopicsByChannel:
+SELECT sourceId, channelId, COUNT(*) AS unreadCount
+FROM Topic
+WHERE lastViewedCommentId IS NULL AND lastVisitedAt IS NULL
+GROUP BY sourceId, channelId;
+
 -- 触发通知 (不实际修改数据)
 touchChannelTopics:
 UPDATE TopicListing

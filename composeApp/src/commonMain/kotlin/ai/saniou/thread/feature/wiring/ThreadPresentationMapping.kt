@@ -60,6 +60,9 @@ internal fun buildThreadHeader(
 ): ThreadHeader {
     val sourceName = topic?.sourceName ?: metadata?.sourceName ?: request.sourceId
     val createdAt = topic?.createdAt
+    // The board's cover band is only ever the topic's own first image; a cached metadata
+    // payload carries no images at all, so its absence stays blank instead of fabricated.
+    val coverUrl = topic?.images?.firstOrNull()?.originalUrl?.takeIf { it.isNotBlank() }.orEmpty()
     return ThreadHeader(
         topicId = request.topicId,
         sourceId = request.sourceId,
@@ -70,6 +73,7 @@ internal fun buildThreadHeader(
         title = metadata?.title ?: topic?.title.orEmpty(),
         authorName = topic?.author?.name ?: metadata?.author?.name.orEmpty(),
         authorAvatarUrl = (topic?.author ?: metadata?.author)?.avatar.orEmpty(),
+        coverUrl = coverUrl,
         replyCount = metadata?.commentCount ?: topic?.commentCount ?: comments.size.toLong(),
         lastReplyLabel = comments.maxByOrNull { it.floor }
             ?.let { relativeTimeLabel(now, it.createdAt.toEpochMilliseconds()) }

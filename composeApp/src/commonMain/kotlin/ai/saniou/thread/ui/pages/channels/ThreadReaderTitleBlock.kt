@@ -8,6 +8,7 @@ import ai.saniou.coreui.design.primitives.ThreadIconButton
 import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.LocalThreadReadingWidth
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -40,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +51,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+
+/** Test tag of the topic's cover band, so a test can prove an image-less topic draws none. */
+const val ThreadReaderCoverTag: String = "thread-reader-cover"
+
+/** Board hero band height: wide enough to read as a cover, short of a second viewport. */
+private val ReaderCoverHeight = 180.dp
 
 /**
  * Title block of contract §7.2: 32 above, 24 below, body gutter 16. The byline is the real
@@ -87,6 +97,36 @@ internal fun ReaderTitleBlock(state: ThreadState, onEvent: (ThreadEvent) -> Unit
             .padding(start = spacing.s24, end = spacing.s24, top = spacing.s24, bottom = spacing.s16),
         verticalArrangement = Arrangement.spacedBy(spacing.s16),
     ) {
+        // Board cover band: only a real `Topic.images.first()` reaches [ThreadHeader.coverUrl],
+        // so an image-less topic keeps the column's own accent wash and paints no rectangle.
+        // The lower edge fades into that wash instead of a hard cut, so the title below keeps
+        // token colours in Paper, Graphite and AMOLED rather than sitting on the photo.
+        if (header.coverUrl.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ReaderCoverHeight)
+                    .clip(RoundedCornerShape(ThreadTheme.radius.panel))
+                    .testTag(ThreadReaderCoverTag),
+            ) {
+                ThreadRemoteImage(
+                    url = header.coverUrl,
+                    contentDescription = null,
+                    modifier = Modifier.matchParentSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.62f to Color.Transparent,
+                                1f to colors.surface,
+                            ),
+                        ),
+                )
+            }
+        }
         BasicText(
             text = header.title.ifBlank { "无标题主题" },
             style = typography.display.copy(color = colors.ink),
