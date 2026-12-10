@@ -2,6 +2,14 @@ package ai.saniou.thread.ui
 
 import ai.saniou.thread.DesktopAttachmentPicker
 import ai.saniou.thread.createAppDi
+import ai.saniou.thread.feature.media.DesktopImageCompressor
+import ai.saniou.thread.feature.media.DesktopMediaFileService
+import ai.saniou.thread.feature.media.DesktopVoiceRecorder
+import ai.saniou.thread.feature.media.downloads.DesktopMediaDownloadStore
+import ai.saniou.thread.feature.media.downloads.MediaDownloadQueue
+import ai.saniou.thread.network.NetworkPolicyProvider
+import ai.saniou.thread.platform.DesktopCustomFontPort
+import ai.saniou.thread.platform.DesktopUserDataFileService
 import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.ui.app.ThreadApp
 import ai.saniou.thread.ui.shell.ThreadWindowActions
@@ -34,6 +42,11 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Frame
+import org.kodein.di.direct
+import org.kodein.di.instance
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlin.math.roundToInt
 
 /**
@@ -55,6 +68,23 @@ fun runThreadAppWindow(args: Array<String>) = application {
     val di = remember { createAppDi() }
     val shareService = remember { DesktopShareService() }
     val attachmentPicker = remember { DesktopAttachmentPicker() }
+    val customFontPort = remember { DesktopCustomFontPort() }
+    val imageCompressor = remember { DesktopImageCompressor() }
+    val voiceRecorder = remember { DesktopVoiceRecorder() }
+    // A dedicated scope keeps download jobs independent of any one window; ⌘T windows share
+    // the same queue and therefore the same persisted jobs.
+    val downloadScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    val mediaDownloads = remember(di, downloadScope) {
+        val networkPolicy = runCatching { di.direct.instance<NetworkPolicyProvider>() }.getOrNull()
+        MediaDownloadQueue(
+            store = DesktopMediaDownloadStore(),
+            transport = DesktopMediaFileService(
+                networkPolicy = networkPolicy,
+                files = DesktopUserDataFileService(),
+            ),
+            scope = downloadScope,
+        )
+    }
     val density = remember { desktopWindowDensity() }
     val store = remember { DesktopWindowStateStore() }
     // Clamp before measuring: a monitor unplugged since the last run must not open the
@@ -123,6 +153,10 @@ fun runThreadAppWindow(args: Array<String>) = application {
             ThreadApp(
                 di = di,
                 attachmentPicker = attachmentPicker,
+                customFontPort = customFontPort,
+                imageCompressor = imageCompressor,
+                voiceRecorder = voiceRecorder,
+                mediaDownloads = mediaDownloads,
                 onShare = { title, link -> shareService.shareLink(title, link) },
                 titleBarModifier = Modifier.threadWindowDrag(window),
                 windowActions = ThreadWindowActions(
@@ -155,6 +189,10 @@ fun runThreadAppWindow(args: Array<String>) = application {
                 ThreadApp(
                     di = di,
                     attachmentPicker = attachmentPicker,
+                    customFontPort = customFontPort,
+                    imageCompressor = imageCompressor,
+                    voiceRecorder = voiceRecorder,
+                    mediaDownloads = mediaDownloads,
                     onShare = { title, link -> shareService.shareLink(title, link) },
                 )
             }

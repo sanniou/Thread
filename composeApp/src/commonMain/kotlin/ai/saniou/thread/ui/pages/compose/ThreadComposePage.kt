@@ -6,6 +6,9 @@ import ai.saniou.coreui.design.primitives.ThreadToolbar
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.isSameFileAs
+import ai.saniou.thread.feature.media.LocalImageCompressor
+import ai.saniou.thread.feature.media.LocalVoiceRecorder
+import ai.saniou.thread.feature.media.VoiceRecorder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,7 +108,18 @@ fun ThreadComposePage(
     var published by remember(editorKey) { mutableStateOf(false) }
     var submitError by remember(editorKey) { mutableStateOf<String?>(null) }
     var attachmentError by remember(editorKey) { mutableStateOf<String?>(null) }
+    var attachmentInfo by remember(editorKey) { mutableStateOf<String?>(null) }
     var pickingAttachment by remember(editorKey) { mutableStateOf(false) }
+    val imageCompressor = LocalImageCompressor.current
+    val voiceRecorder = LocalVoiceRecorder.current
+    val voiceAvailable = remember(voiceRecorder) { voiceRecorder?.isAvailable() == true }
+    var recording by remember(editorKey) { mutableStateOf(false) }
+    var recordingStartedAtMs by remember(editorKey) { mutableStateOf(0L) }
+    var recordingElapsedMs by remember(editorKey) { mutableStateOf(0L) }
+    // Leaving the page while recording must release the line, not leave the microphone open.
+    DisposableEffect(voiceRecorder) {
+        onDispose { voiceRecorder?.cancel() }
+    }
     var emojiOpen by remember(editorKey) { mutableStateOf(false) }
     var closing by remember(editorKey) { mutableStateOf(false) }
     var draftStatus by remember(editorKey) {
@@ -278,6 +293,7 @@ fun ThreadComposePage(
     suspend fun addPickedAttachment(picker: suspend () -> PostAttachment?) {
         pickingAttachment = true
         attachmentError = null
+        attachmentInfo = null
         val picked = runComposeValue { picker() }.fold(
             onSuccess = { it },
             onFailure = { failure ->
@@ -286,20 +302,91 @@ fun ThreadComposePage(
                 null
             },
         )
+        if (picked == null) {
+            pickingAttachment = false
+            return
+        }
+        // Compression runs behind the platform port; a failure returns the original with
+        // an honest note, so the file is never dropped by an encoder problem.
+        val prepared = runComposeValue {
+            imageCompressor?.compress(picked)
+                ?: ai.saniou.thread.feature.media.identityCompression(picked)
+        }.getOrElse { error ->
+            attachmentInfo = "压缩失败，已保留原图：${error.message ?: "未知错误"}"
+            ai.saniou.thread.feature.media.identityCompression(picked)
+        }
         pickingAttachment = false
-        if (picked == null) return
+        if (prepared.note != null) attachmentInfo = prepared.note
+        val finalAttachment = prepared.attachment
         when {
             attachments.size >= dependencies.maxAttachments ->
                 attachmentError = "最多添加 ${dependencies.maxAttachments} 个附件"
 
-            attachments.any { it.isSameFileAs(picked) } ->
+            attachments.any { it.isSameFileAs(finalAttachment) } ->
                 attachmentError = "这个文件已经添加过了"
 
             else -> {
-                attachments = attachments + picked
+                attachments = attachments + finalAttachment
                 edited = true
                 submitError = null
             }
+        }
+    }
+
+    suspend fun finishVoiceRecording(cancel: Boolean) {
+        if (!recording) return
+        recording = false
+        val recorder = voiceRecorder ?: return
+        if (cancel) {
+            recorder.cancel()
+            attachmentInfo = "已取消录音"
+            return
+        }
+        runComposeValue { recorder.stop().getOrThrow() }.fold(
+            onSuccess = { clip ->
+                if (clip == null) {
+                    attachmentError = "没有录到声音"
+                    return@fold
+                }
+                val audio = PostAttachment(
+                    fileName = clip.fileName,
+                    bytes = clip.bytes,
+                    contentType = "audio/wav",
+                )
+                when {
+                    attachments.size >= dependencies.maxAttachments ->
+                        attachmentError = "最多添加 ${dependencies.maxAttachments} 个附件"
+
+                    attachments.any { it.isSameFileAs(audio) } ->
+                        attachmentError = "这段录音已经添加过了"
+
+                    else -> {
+                        attachments = attachments + audio
+                        edited = true
+                        submitError = null
+                        attachmentInfo = "已附加录音 ${clip.durationMs / 1000}s" +
+                            if (clip.truncated) "（达到 ${VoiceRecorder.MAX_DURATION_MS / 1000}s 上限）" else ""
+                    }
+                }
+            },
+            onFailure = { error ->
+                attachmentError = error.message?.takeIf(String::isNotBlank) ?: "录音保存失败"
+            },
+        )
+    }
+
+    // Real elapsed time only; the recorder itself closes at MAX_DURATION_MS. The tick
+    // calls stop once the deadline is reached so the clip is still handed to the composer.
+    LaunchedEffect(recording, voiceRecorder) {
+        if (!recording) return@LaunchedEffect
+        while (recording) {
+            val elapsed = Clock.System.now().toEpochMilliseconds() - recordingStartedAtMs
+            recordingElapsedMs = elapsed.coerceAtLeast(0L)
+            if (elapsed >= VoiceRecorder.MAX_DURATION_MS) {
+                finishVoiceRecording(cancel = false)
+                break
+            }
+            delay(200)
         }
     }
     Column(
@@ -397,6 +484,39 @@ fun ThreadComposePage(
                         picking = pickingAttachment,
                         enabled = !submitting,
                         error = attachmentError,
+                        info = attachmentInfo,
+                        voiceAvailable = voiceAvailable,
+                        recording = recording,
+                        recordingElapsedMs = recordingElapsedMs,
+                        onToggleVoice = {
+                            if (recording) {
+                                scope.launch { finishVoiceRecording(cancel = false) }
+                            } else {
+                                val recorder = voiceRecorder
+                                if (recorder != null) {
+                                    scope.launch {
+                                        recorder.start().fold(
+                                            onSuccess = {
+                                                recordingStartedAtMs =
+                                                    Clock.System.now().toEpochMilliseconds()
+                                                recordingElapsedMs = 0L
+                                                recording = true
+                                                attachmentError = null
+                                                attachmentInfo = null
+                                            },
+                                            onFailure = { error ->
+                                                attachmentError = error.message
+                                                    ?.takeIf(String::isNotBlank)
+                                                    ?: "无法开始录音"
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        onCancelVoice = {
+                            scope.launch { finishVoiceRecording(cancel = true) }
+                        },
                         onAdd = {
                             val picker = dependencies.pickAttachment
                             val full = attachments.size >= dependencies.maxAttachments

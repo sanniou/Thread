@@ -8,6 +8,9 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    // `@Serializable` documents live in this module (media download queue + profile
+    // extras); without the compiler plugin they have no serializer at runtime.
+    alias(libs.plugins.kotlinxSerialization)
     // Applied so the Kover merging host (:core-data) can merge this module's JVM
     // coverage into the aggregate report (Kover 0.9.x requires the plugin on every
     // merged project). This module is an application/consumer module: it has no

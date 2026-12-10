@@ -2,13 +2,11 @@ package ai.saniou.thread.feature.settings
 
 import ai.saniou.coreui.components.theme.ThreadAccent
 import ai.saniou.coreui.components.theme.ThreadFontFamily
-import ai.saniou.coreui.components.theme.ThreadThemeStyleStore
 import ai.saniou.coreui.components.theme.ThreadThemeStyle
 import ai.saniou.thread.data.database.createDatabase
 import ai.saniou.thread.data.repository.AppearanceRepositoryImpl
 import ai.saniou.thread.data.repository.SettingsRepositoryImpl
 import ai.saniou.thread.db.Database
-import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceFont
@@ -16,34 +14,23 @@ import ai.saniou.thread.domain.model.settings.NavigationLayout
 import ai.saniou.thread.domain.model.settings.NestedTreeDefault
 import ai.saniou.thread.domain.model.settings.PostEmojiSize
 import ai.saniou.thread.domain.model.settings.ThemeMode
-import ai.saniou.thread.domain.repository.Source
-import ai.saniou.thread.domain.repository.SourceRepository
-import ai.saniou.thread.feature.wiring.DomainSettingsDependencies
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
  * The font family and accent hue are persisted in the existing
- * `appearance_preferences_v1` row (no new key, no migration) and the production
- * port installs them into the theme channel on every emission.
+ * `appearance_preferences_v1` row (no new key, no migration); the composition root
+ * maps that row to the style it hands `ThreadWorkspace` on every emission.
  *
  * The raw JSON assertion pins the wire encoding: a renamed field or a dropped
  * non-default value fails here instead of silently reading the default at launch.
  */
 class SettingsThemeStylePersistenceTest {
-
-    @AfterTest
-    fun resetThemeChannel() {
-        ThreadThemeStyleStore.reset()
-    }
 
     private fun databasePair(): Pair<Database, Database> {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
@@ -119,52 +106,38 @@ class SettingsThemeStylePersistenceTest {
         }
     }
 
+    /**
+     * The root maps the persisted row to the style it hands `ThreadWorkspace`; that
+     * parameter is the only path a font/accent takes into `ThreadTheme`. There is no
+     * process-wide install step, so this asserts the mapping the root really performs.
+     */
     @Test
-    fun theProductionPortInstallsThePersistedStyleIntoTheThemeChannel() = runBlocking {
+    fun thePersistedStyleIsWhatTheRootHandsTheWorkspace() = runBlocking {
         val (writer, _) = databasePair()
         val appearance = AppearanceRepositoryImpl(SettingsRepositoryImpl(writer))
         appearance.save(
             AppearancePreferences(fontFamily = InterfaceFont.MONO, accent = AccentScheme.VIOLET),
         )
 
-        val dependencies = DomainSettingsDependencies(
-            appearanceRepository = appearance,
-            sourceRepository = StubSourceRepository,
-        )
-        dependencies.observe().first()
+        val stored = appearance.observe().first()
+        val style = SettingsAppearanceMapper.themeStyle(stored)
 
+        assertEquals(ThreadAccent.Violet, style.accent)
+        assertEquals(ThreadFontFamily.Mono, style.fontFamily)
         assertEquals(
             ThreadThemeStyle(accent = ThreadAccent.Violet, fontFamily = ThreadFontFamily.Mono),
-            ThreadThemeStyleStore.state.value,
+            style,
         )
     }
 
     @Test
-    fun anUnsetRowInstallsTheStockStyle() = runBlocking {
+    fun anUnsetRowMapsToTheStockStyle() = runBlocking {
         val (writer, _) = databasePair()
         val appearance = AppearanceRepositoryImpl(SettingsRepositoryImpl(writer))
 
-        val dependencies = DomainSettingsDependencies(
-            appearanceRepository = appearance,
-            sourceRepository = StubSourceRepository,
-        )
-        dependencies.observe().first()
+        val style = SettingsAppearanceMapper.themeStyle(appearance.observe().first())
 
-        assertEquals(ThreadThemeStyle.Default, ThreadThemeStyleStore.state.value)
-        assertEquals(ThreadAccent.Default, ThreadThemeStyleStore.state.value.accent)
+        assertEquals(ThreadThemeStyle.Default, style)
+        assertEquals(ThreadAccent.Default, style.accent)
     }
-}
-
-/** The port only reads the enabled catalog; this test never exercises sources. */
-private object StubSourceRepository : SourceRepository {
-    override suspend fun getAggregatedFeed(
-        page: Int,
-        sourceIds: Set<String>?,
-    ): Result<AggregatedFeedPage> = Result.failure(IllegalStateException("not used"))
-
-    override fun getAvailableSources(): List<Source> = emptyList()
-
-    override fun observeAvailableSources(): Flow<List<Source>> = emptyFlow()
-
-    override fun getSource(sourceId: String): Source? = null
 }

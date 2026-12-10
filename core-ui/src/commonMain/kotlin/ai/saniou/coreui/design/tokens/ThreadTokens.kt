@@ -563,13 +563,16 @@ fun ThreadTheme(
     density: ThreadDensity = LocalThreadDensity.current,
     reducedMotion: Boolean = false,
     fontScale: Float = LocalThreadFontScale.current,
+    /** A user-imported face; null keeps the bundled/system stack. */
+    fontFamily: FontFamily? = null,
     typography: ThreadTypography = threadTypography(),
     content: @Composable () -> Unit,
 ) {
     val effectiveFontScale = threadFontScale(fontScale)
+    val effectiveTypography = fontFamily?.let(typography::withFontFamily) ?: typography
     CompositionLocalProvider(
         LocalThreadColors provides ThreadColorScheme.of(mode, accent),
-        LocalThreadTypography provides typography.scaled(effectiveFontScale),
+        LocalThreadTypography provides effectiveTypography.scaled(effectiveFontScale),
         LocalThreadSpacing provides ThreadSpacing.Default,
         LocalThreadRadius provides ThreadRadius(),
         LocalThreadMotion provides if (reducedMotion) ThreadMotion.Reduced else ThreadMotion.Default,

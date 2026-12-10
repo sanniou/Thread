@@ -114,6 +114,8 @@ fun ThreadWorkspace(
     mode: ThreadThemeMode = ThreadThemeMode.Paper,
     accent: ThreadAccent = mode.defaultAccent,
     reducedMotion: Boolean = false,
+    /** A registered imported face; null keeps the bundled/system stack. */
+    customFontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     unreadBadges: Map<ThreadDestination, Int> = emptyMap(),
     titleBarModifier: Modifier = Modifier,
     windowActions: ThreadWindowActions? = null,
@@ -211,6 +213,7 @@ fun ThreadWorkspace(
     val settings = remember(
         settingsDependencies, loginDependencies, sourcesDependencies, search, profileLoader,
         settingsSources, availableSources, settingsUriHandler, moderationSupport, openProfile,
+        settingsDependencies.mediaDownloads,
     ) {
         ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
@@ -223,6 +226,7 @@ fun ThreadWorkspace(
             // Null stays null: the profile surface shows its own choose-account state.
             onOpenProfile = openProfile?.let { open -> { id -> id?.let { open(it, null) } } },
             onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
+            mediaDownloads = settingsDependencies.mediaDownloads,
             onOpenAccountSecurity = settingsDependencies.onOpenAccountSecurity
                 ?: threadAccountSecurityOpener(
                     sources = settingsSources,
@@ -294,7 +298,12 @@ fun ThreadWorkspace(
             onOpenChannel = { destination = ThreadDestination.Channels },
         )
     }
-    ThreadTheme(mode = mode, accent = accent, reducedMotion = reducedMotion) {
+    ThreadTheme(
+        mode = mode,
+        accent = accent,
+        reducedMotion = reducedMotion,
+        fontFamily = customFontFamily,
+    ) {
         // Components hosted by a design page (popovers, menus, toasts) read the same
         // canonical palette instead of their static Paper default.
         ThreadComponentsTokens {

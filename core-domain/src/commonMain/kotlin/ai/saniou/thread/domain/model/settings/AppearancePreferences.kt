@@ -15,11 +15,12 @@ enum class MotionMode { SYSTEM, REDUCED }
  * Text family for the v2 token set. `SYSTEM` keeps the stock stacks untouched;
  * `SERIF` / `MONO` re-face every role except code/numeric tabular figures.
  *
- * A user-imported font file is not modelled: loading one needs an `expect/actual`
- * font loader and a persisted file reference, which is a separate capability.
+ * `CUSTOM` means an imported `.ttf`/`.otf` registered by the platform font port;
+ * [AppearancePreferences.customFontPath] is the file it points at. A host without
+ * that port maps `CUSTOM` back to the stock stack instead of inventing a face.
  */
 @Serializable
-enum class InterfaceFont { SYSTEM, SERIF, MONO }
+enum class InterfaceFont { SYSTEM, SERIF, MONO, CUSTOM }
 
 /** Accent hue for the v2 palette; the desktop stand-in for a dynamic-color seed. */
 @Serializable
@@ -69,6 +70,10 @@ data class AppearancePreferences(
     val channelListWidthDp: Int = 260,
     val channelTopicWidthDp: Int = 320,
     val fontFamily: InterfaceFont = InterfaceFont.SYSTEM,
+    /** Absolute path of the imported font file; null unless [fontFamily] is `CUSTOM`. */
+    val customFontPath: String? = null,
+    /** Display name of the imported file, shown in Settings instead of the path. */
+    val customFontName: String? = null,
     val accent: AccentScheme = AccentScheme.INDIGO,
     val navLayout: NavigationLayout = NavigationLayout.AUTO,
     val navOrder: List<String> = emptyList(),

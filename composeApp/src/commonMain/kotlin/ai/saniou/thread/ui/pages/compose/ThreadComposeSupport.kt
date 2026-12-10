@@ -1,5 +1,8 @@
 package ai.saniou.thread.ui.pages.compose
 
+import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadButtonSize
+import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconButton
 import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
@@ -79,6 +82,12 @@ internal fun AttachmentSection(
     picking: Boolean,
     enabled: Boolean,
     error: String?,
+    info: String? = null,
+    voiceAvailable: Boolean = false,
+    recording: Boolean = false,
+    recordingElapsedMs: Long = 0L,
+    onToggleVoice: () -> Unit = {},
+    onCancelVoice: () -> Unit = {},
     onAdd: () -> Unit,
     onRemove: (PostAttachment) -> Unit,
 ) {
@@ -133,6 +142,41 @@ internal fun AttachmentSection(
                     )
                 }
             }
+        }
+        if (voiceAvailable) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+            ) {
+                ThreadButton(
+                    text = if (recording) {
+                        "停止录音 ${recordingElapsedMs / 1000}s"
+                    } else {
+                        "录音"
+                    },
+                    onClick = onToggleVoice,
+                    size = ThreadButtonSize.Small,
+                    variant = if (recording) ThreadButtonVariant.Danger else ThreadButtonVariant.Secondary,
+                    enabled = enabled && !picking,
+                )
+                if (recording) {
+                    ThreadButton(
+                        text = "取消录音",
+                        onClick = onCancelVoice,
+                        size = ThreadButtonSize.Small,
+                        variant = ThreadButtonVariant.Ghost,
+                        enabled = enabled,
+                    )
+                }
+            }
+        }
+        if (info != null) {
+            BasicText(
+                text = info,
+                style = typography.meta.copy(color = colors.inkSecondary),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (error != null) {
             BasicText(

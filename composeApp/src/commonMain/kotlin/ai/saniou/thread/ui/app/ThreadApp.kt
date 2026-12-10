@@ -6,11 +6,15 @@ import ai.saniou.coreui.design.tokens.LocalThreadReadingLineHeight
 import ai.saniou.coreui.design.tokens.LocalThreadReadingWidth
 import ai.saniou.coreui.design.tokens.LocalThreadShowPostImages
 import ai.saniou.coreui.design.tokens.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadThemeStyle
+import ai.saniou.coreui.components.theme.ThreadThemeStyleStore
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.coreui.interaction.rememberThreadClipboard
+import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.feature.settings.SettingsAppearanceMapper
 import ai.saniou.thread.feature.settings.nextThemeMode
 import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
 import ai.saniou.thread.ui.pages.chat.SourceChatConnector
@@ -20,7 +24,14 @@ import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.coreui.platform.AttachmentPicker
+import ai.saniou.coreui.platform.CustomFontPort
+import ai.saniou.coreui.platform.LocalCustomFontPort
 import ai.saniou.coreui.platform.LocalMediaFileService
+import ai.saniou.thread.feature.media.ImageCompressor
+import ai.saniou.thread.feature.media.LocalImageCompressor
+import ai.saniou.thread.feature.media.LocalVoiceRecorder
+import ai.saniou.thread.feature.media.VoiceRecorder
+import ai.saniou.thread.feature.media.downloads.MediaDownloadQueue
 import ai.saniou.thread.feature.media.rememberPlatformMediaFileService
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
@@ -35,13 +46,16 @@ import ai.saniou.thread.feature.wiring.DomainThreadDependencies
 import ai.saniou.thread.feature.wiring.PostBookmarkWriter
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collect
@@ -68,6 +82,14 @@ fun ThreadApp(
     modifier: Modifier = Modifier,
     attachmentPicker: AttachmentPicker? = null,
     onShare: ((title: String, link: String) -> Unit)? = null,
+    /** Desktop font registration; null hides the import/reset actions. */
+    customFontPort: CustomFontPort? = null,
+    /** Desktop pre-upload compression; null uploads the picked bytes unchanged. */
+    imageCompressor: ImageCompressor? = null,
+    /** Desktop Java Sound recorder; null hides the microphone tile. */
+    voiceRecorder: VoiceRecorder? = null,
+    /** Offline download queue; null omits the 离线媒体 settings section. */
+    mediaDownloads: MediaDownloadQueue? = null,
     titleBarModifier: Modifier = Modifier,
     windowActions: ThreadWindowActions? = null,
     /**
@@ -87,6 +109,7 @@ fun ThreadApp(
     val mediaFileService = rememberPlatformMediaFileService(
         networkPolicy = repositories.networkPolicy,
     )
+    LaunchedEffect(mediaDownloads) { mediaDownloads?.restore() }
     val inboxPagingRepository = remember(di) { di.direct.instance<InboxPagingRepository>() }
     // One lookup for every surface that stores drafts: the composer inside the Channels
     // workspace and the reader dock must write the same records, so they share one instance.
@@ -125,6 +148,28 @@ fun ThreadApp(
         ThemeMode.SYSTEM, null -> if (systemDark) ThreadThemeMode.Graphite else ThreadThemeMode.Paper
     }
     val reducedMotion = preferences?.motionMode == MotionMode.REDUCED
+    // One mapping, two consumers. The persisted row is decoded once into the canonical
+    // style: the token stack reads it through the parameters below, the component stack
+    // through `ThreadThemeStyleStore`. A stored custom path is re-validated on every
+    // emission, so a deleted font degrades to the stock stack instead of a broken face.
+    val themeStyle = remember(
+        preferences?.fontFamily,
+        preferences?.customFontPath,
+        preferences?.accent,
+        customFontPort,
+    ) {
+        preferences?.let { stored ->
+            SettingsAppearanceMapper.themeStyle(stored) { path -> customFontPort?.resolve(path) }
+        } ?: ThreadThemeStyle.Default
+    }
+    val customFontFamily: FontFamily? = themeStyle.customFontFamily
+    // The design-token theme takes its own accent enum; both stacks must decode the same
+    // persisted value or the components would paint a different hue than the shell.
+    val accentHue = SettingsAppearanceMapper.designAccent(
+        preferences?.accent ?: AccentScheme.INDIGO,
+    )
+    // Installing during composition would mutate state other nodes read mid-frame.
+    SideEffect { ThreadThemeStyleStore.install(themeStyle) }
     val channelsPaneWidths = ThreadChannelsPaneWidths(
         channelList = preferences?.channelListWidthDp?.dp ?: ThreadChannelsPaneWidths().channelList,
         topicList = preferences?.channelTopicWidthDp?.dp ?: ThreadChannelsPaneWidths().topicList,
@@ -189,6 +234,7 @@ fun ThreadApp(
         onShare,
         postDraftRepository,
         referenceRepository,
+        imageCompressor,
     ) {
         DomainThreadDependencies(
             topicRepository = repositories.topicRepository,
@@ -200,6 +246,7 @@ fun ThreadApp(
             contentBlockRepository = repositories.contentBlockRepository,
             postDraftRepository = postDraftRepository,
             attachmentPicker = attachmentPicker,
+            imageCompressor = imageCompressor,
             onCopy = clipboard::copyText,
             onShare = share,
             shareUsesClipboard = onShare == null,
@@ -267,6 +314,9 @@ fun ThreadApp(
         LocalThreadReadingLineHeight provides preferences?.readerLineHeight,
         LocalThreadShowPostImages provides (preferences?.showPostImages ?: true),
         LocalMediaFileService provides mediaFileService,
+        LocalCustomFontPort provides customFontPort,
+        LocalImageCompressor provides imageCompressor,
+        LocalVoiceRecorder provides voiceRecorder,
     ) {
         ThreadImageCdnProvider(repositories.settingsRepository) {
         ThreadWorkspace(
@@ -277,6 +327,7 @@ fun ThreadApp(
                 appearanceRepository = repositories.appearanceRepository,
                 settingsRepository = repositories.settingsRepository,
                 accountRepository = repositories.accountRepository,
+                mediaDownloads = mediaDownloads,
             ),
             loginDependencies = ThreadLoginDependencies(
                 loginRepository = repositories.loginRepository,
@@ -305,7 +356,9 @@ fun ThreadApp(
             chatConnectors = chatConnectors,
             modifier = modifier,
             mode = effectiveMode,
+            accent = accentHue,
             reducedMotion = reducedMotion,
+            customFontFamily = customFontFamily,
             unreadBadges = threadRailUnreadBadges(unread, channelsUnread),
             titleBarModifier = titleBarModifier,
             windowActions = windowActions,

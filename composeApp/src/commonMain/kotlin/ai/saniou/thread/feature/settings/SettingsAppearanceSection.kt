@@ -21,7 +21,10 @@ import androidx.compose.ui.platform.testTag
 
 internal val ThemeOptions = ThemeChoice.entries
 
+// 自定义 is not offered here: this surface has no file picker; the production
+// 设置 ▸ 外观 panel owns the real import action.
 internal val FontFamilyOptions = ai.saniou.coreui.components.theme.ThreadFontFamily.entries
+    .filter { it != ai.saniou.coreui.components.theme.ThreadFontFamily.Custom }
 
 internal val AccentOptions = ai.saniou.coreui.components.theme.ThreadAccent.entries
 
@@ -82,7 +85,7 @@ internal fun AppearanceSection(
         ThreadDivider(inset = ThreadDividerInset.Start16)
         SettingsChoiceRow(
             title = "字体",
-            summary = "界面与正文统一换用所选字族；代码与数字保持等宽。导入本地字体文件需要额外的字形加载器，暂不提供",
+            summary = "界面与正文统一换用所选字族；代码与数字保持等宽。本地字体导入在「设置 ▸ 外观」里提供",
             options = FontFamilyOptions,
             selected = state.appearance.fontFamily,
             label = ::fontFamilyLabel,

@@ -335,6 +335,7 @@ internal fun fontFamilyLabel(font: ThreadFontFamily): String = when (font) {
     ThreadFontFamily.System -> "系统"
     ThreadFontFamily.Serif -> "衬线"
     ThreadFontFamily.Mono -> "等宽"
+    ThreadFontFamily.Custom -> "自定义"
 }
 
 internal fun accentLabel(accent: ThreadAccent): String = when (accent) {

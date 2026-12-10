@@ -141,6 +141,8 @@ class DomainThreadDependencies(
     private val saveDraft: (suspend (topicId: String, text: String) -> Unit)? = null,
     private val postDraftRepository: PostDraftRepository? = null,
     private val attachmentPicker: AttachmentPicker? = null,
+    /** Pre-upload image compressor; null uploads the picked bytes unchanged. */
+    private val imageCompressor: ai.saniou.thread.feature.media.ImageCompressor? = null,
     /** Local composer phrase file; desktop persists, mobile honestly keeps a session copy. */
     private val phraseStore: ai.saniou.thread.feature.compose.FileComposerPhraseStore =
         ai.saniou.thread.feature.compose.FileComposerPhraseStore(),
@@ -1250,9 +1252,21 @@ class DomainThreadDependencies(
 
     override suspend fun discardDraft(topicId: String) = drafts.discard(topicId)
 
-    override suspend fun pickAttachment(): PostAttachment? = attachmentPicker?.pickImage()
+    override suspend fun pickAttachment(): PostAttachment? =
+        attachmentPicker?.pickImage()?.let { compressBeforeUpload(it) }
 
-    override suspend fun pickMedia(): PostAttachment? = attachmentPicker?.pickMedia()
+    override suspend fun pickMedia(): PostAttachment? =
+        attachmentPicker?.pickMedia()?.let { compressBeforeUpload(it) }
+
+    /**
+     * Reply-dock attachments get the same pre-upload treatment as the new-topic page.
+     * A compressor failure returns the original; the dock chip then shows the real bytes
+     * it will upload.
+     */
+    private suspend fun compressBeforeUpload(attachment: PostAttachment): PostAttachment {
+        val compressor = imageCompressor ?: return attachment
+        return runCatching { compressor.compress(attachment).attachment }.getOrDefault(attachment)
+    }
 
     override suspend fun loadComposerPhrases() = phraseStore.load()
 

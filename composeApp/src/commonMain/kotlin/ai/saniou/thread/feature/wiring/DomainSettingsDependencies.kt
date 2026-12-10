@@ -43,11 +43,9 @@ import ai.saniou.thread.feature.settings.SettingsDependencies
 import ai.saniou.thread.feature.settings.SourceSetting
 import ai.saniou.thread.feature.settings.SettingsExperimentalPreferences
 import ai.saniou.thread.feature.settings.StoragePreferences
-import ai.saniou.thread.feature.settings.SettingsThemeChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onEach
 
 /**
  * Production Settings port: appearance goes to `AppearanceRepository`, source
@@ -96,14 +94,13 @@ class DomainSettingsDependencies(
 ) : SettingsDependencies {
 
     /**
-     * Every emission also (re)installs the font family and accent hue into the
-     * theme channel, so surface-level appearance options paint without the root
-     * forwarding extra parameters. The repository stays the single source of truth.
+     * A plain pass-through: the repository is the single source of truth and the
+     * composition root maps each emission into the theme (`ThreadWorkspace`'s
+     * `customFontFamily`/accent parameters). There is deliberately no second install
+     * step here — the process-wide style store this port used to write was never
+     * reachable from the root, so a 自定义 font could never be installed through it.
      */
-    override fun observe(): Flow<AppearancePreferences> =
-        appearanceRepository.observe().onEach { preferences ->
-            SettingsThemeChannel.install(preferences)
-        }
+    override fun observe(): Flow<AppearancePreferences> = appearanceRepository.observe()
 
     override suspend fun save(preferences: AppearancePreferences): Result<Unit> =
         runCatching { appearanceRepository.save(preferences) }

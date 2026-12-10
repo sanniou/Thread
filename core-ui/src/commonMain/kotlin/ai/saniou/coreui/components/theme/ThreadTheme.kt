@@ -23,9 +23,11 @@ import androidx.compose.ui.unit.Density
  * @param reducedMotion clamps every duration to <=120ms and disables shimmer.
  *
  * The accent hue and the text family come from [ThreadThemeStyleStore], the
- * process-wide channel the appearance repository installs from the persisted
- * `AppearancePreferences`. Collecting it here means a font/accent change repaints
- * without the composition root passing a new parameter.
+ * process-wide channel the composition root installs from the persisted
+ * `AppearancePreferences` (the same mapping that feeds `ThreadWorkspace`'s
+ * `fontFamily`/`accent` parameters, so both stacks paint one decoded value).
+ * Collecting it here means a font/accent change repaints without the composition
+ * root passing a new parameter.
  */
 @Composable
 fun ThreadTheme(
@@ -38,7 +40,9 @@ fun ThreadTheme(
 ) {
     val style by ThreadThemeStyleStore.state.collectAsState()
     val colors = ThreadColors.of(mode).withAccent(style.accent)
-    val effectiveTypography = typography.withFontFamily(style.fontFamily)
+    val effectiveTypography = style.customFontFamily
+        ?.let { typography.withFontFamilyOverride(it) }
+        ?: typography.withFontFamily(style.fontFamily)
     val spacing = ThreadSpacing.Default.withDensity(density)
     val motion = ThreadMotion.Default.copy(reducedMotion = reducedMotion)
     val elevation = when (mode) {

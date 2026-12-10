@@ -1,13 +1,18 @@
 package ai.saniou.thread.ui.pages.settings
 
+import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadButtonSize
+import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.coreui.platform.LocalCustomFontPort
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
+import ai.saniou.thread.domain.model.settings.InterfaceFont
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.domain.repository.AccountRepository
@@ -75,12 +80,15 @@ class ThreadSettingsDependencies(
      * value removes the 举报与审核 section instead of showing a queue that can only fail.
      */
     val moderation: ThreadModerationSupport? = null,
+    /** Real offline download queue; null omits the 离线媒体 section. */
+    val mediaDownloads: ai.saniou.thread.feature.media.downloads.MediaDownloadQueue? = null,
 )
 
 private enum class SettingsSection(val label: String, val icon: ThreadIconName) {
     General("通用", ThreadIconName.Settings),
     Appearance("外观", ThreadIconName.Preview),
     Reading("阅读", ThreadIconName.Library),
+    Downloads("离线媒体", ThreadIconName.Download),
     Notifications("通知", ThreadIconName.Inbox),
     Shortcuts("快捷键", ThreadIconName.Search),
     Account("账号", ThreadIconName.Chat),
@@ -116,10 +124,12 @@ fun ThreadSettingsPage(
     // re-emits a structurally equal list on every unrelated settings write, and the old key
     // churned the section list (and the nav's identity) on each one.
     val sourceIdsKey = dependencies.sources?.map { it.id }?.sorted()?.joinToString("|")
-    val visibleSections = remember(moderation, sourceIdsKey) {
+    val hasDownloads = dependencies.mediaDownloads != null
+    val visibleSections = remember(moderation, sourceIdsKey, hasDownloads) {
         SettingsSection.entries.filter { entry ->
             (entry != SettingsSection.Moderation || moderation != null) &&
-                (entry != SettingsSection.Extensions || sourceIdsKey != null)
+                (entry != SettingsSection.Extensions || sourceIdsKey != null) &&
+                (entry != SettingsSection.Downloads || hasDownloads)
         }
     }
     val activeSection = section.takeIf { it in visibleSections } ?: SettingsSection.Appearance
@@ -168,6 +178,9 @@ fun ThreadSettingsPage(
                     SettingsSection.Appearance -> AppearancePanel(stored, ::save)
                     SettingsSection.General -> GeneralPanel(stored, ::save)
                     SettingsSection.Reading -> ReadingPanel(stored, ::save)
+                    SettingsSection.Downloads -> dependencies.mediaDownloads?.let { queue ->
+                        DownloadsPanel(queue)
+                    } ?: EmptyHint("当前宿主没有接入下载队列")
                     SettingsSection.Notifications -> NoticePanel()
                     SettingsSection.Shortcuts -> ShortcutSettingsSection(
                         overrides = stored.shortcutOverrides,
@@ -243,6 +256,20 @@ private fun AppearancePanel(
     save: (AppearancePreferences) -> Unit,
 ) {
     val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val scope = rememberCoroutineScope()
+    val fontPort = LocalCustomFontPort.current
+    var fontNotice by remember { mutableStateOf<String?>(null) }
+    var pickingFont by remember { mutableStateOf(false) }
+    // Startup re-validation: a path whose file was deleted/corrupted falls back to the
+    // stock stack in ThreadApp; the panel states that instead of leaving 自定义 selected.
+    val customFontUnreadable = remember(prefs.fontFamily, prefs.customFontPath, fontPort) {
+        prefs.fontFamily == InterfaceFont.CUSTOM &&
+            prefs.customFontPath?.takeIf(String::isNotBlank)?.let { path ->
+                fontPort == null || fontPort.resolve(path) == null
+            } == true
+    }
     PanelTitle("外观设置", "主题、字号与动效；改动立即生效")
     SectionLabel("主题")
     // Four cards, one per persisted ThemeMode value; the labels name what the app really
@@ -276,6 +303,88 @@ private fun AppearancePanel(
             selected = prefs.themeMode == ThemeMode.AMOLED,
         ) {
             save(prefs.copy(themeMode = ThemeMode.AMOLED))
+        }
+    }
+
+    SectionLabel("字体")
+    ValuedTabs(
+        items = listOf(
+            "系统" to InterfaceFont.SYSTEM,
+            "衬线" to InterfaceFont.SERIF,
+            "等宽" to InterfaceFont.MONO,
+        ),
+        selected = prefs.fontFamily,
+        onSelect = { font ->
+            fontNotice = null
+            save(prefs.copy(fontFamily = font, customFontPath = null, customFontName = null))
+        },
+    )
+    if (fontPort != null && fontPort.isSupported()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing.s8)) {
+            ThreadButton(
+                text = if (pickingFont) "正在读取…" else "导入字体文件",
+                size = ThreadButtonSize.Small,
+                variant = ThreadButtonVariant.Secondary,
+                enabled = !pickingFont,
+                onClick = {
+                    pickingFont = true
+                    scope.launch {
+                        runCatching { fontPort.pick().getOrThrow() }.fold(
+                            onSuccess = { choice ->
+                                if (choice == null) {
+                                    fontNotice = "已取消导入"
+                                } else {
+                                    save(
+                                        prefs.copy(
+                                            fontFamily = InterfaceFont.CUSTOM,
+                                            customFontPath = choice.path,
+                                            customFontName = choice.displayName,
+                                        ),
+                                    )
+                                    fontNotice = "已导入 ${choice.displayName}"
+                                }
+                            },
+                            onFailure = { error ->
+                                fontNotice = error.message?.takeIf(String::isNotBlank)
+                                    ?: "无法读取所选字体文件"
+                            },
+                        )
+                        pickingFont = false
+                    }
+                },
+            )
+            if (prefs.fontFamily == InterfaceFont.CUSTOM) {
+                ThreadButton(
+                    text = "恢复系统字体",
+                    size = ThreadButtonSize.Small,
+                    variant = ThreadButtonVariant.Ghost,
+                    onClick = {
+                        fontNotice = null
+                        save(
+                            prefs.copy(
+                                fontFamily = InterfaceFont.SYSTEM,
+                                customFontPath = null,
+                                customFontName = null,
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+        if (prefs.fontFamily == InterfaceFont.CUSTOM) {
+            BasicText(
+                "当前：${prefs.customFontName ?: prefs.customFontPath ?: "未选择文件"}",
+                style = typography.meta.copy(color = colors.inkMuted),
+            )
+        }
+        if (customFontUnreadable) {
+            BasicText(
+                "字体文件无法读取，已回退系统字体；请重新导入或恢复默认",
+                style = typography.meta.copy(color = colors.danger),
+            )
+        }
+        fontNotice?.let {
+            BasicText(it, style = typography.meta.copy(color = colors.inkSecondary))
         }
     }
 

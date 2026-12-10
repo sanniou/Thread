@@ -7,6 +7,7 @@ import ai.saniou.coreui.components.theme.ThreadFontFamily
 import ai.saniou.coreui.components.theme.ThreadNavLayout
 import ai.saniou.coreui.components.theme.ThreadThemeMode
 import ai.saniou.coreui.components.theme.ThreadThemeStyle
+import ai.saniou.coreui.design.tokens.ThreadAccent as DesignAccent
 import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
@@ -71,12 +72,30 @@ object SettingsAppearanceMapper {
         InterfaceFont.SYSTEM -> ThreadFontFamily.System
         InterfaceFont.SERIF -> ThreadFontFamily.Serif
         InterfaceFont.MONO -> ThreadFontFamily.Mono
+        InterfaceFont.CUSTOM -> ThreadFontFamily.Custom
     }
 
     fun fontFamily(font: ThreadFontFamily): InterfaceFont = when (font) {
         ThreadFontFamily.System -> InterfaceFont.SYSTEM
         ThreadFontFamily.Serif -> InterfaceFont.SERIF
         ThreadFontFamily.Mono -> InterfaceFont.MONO
+        ThreadFontFamily.Custom -> InterfaceFont.CUSTOM
+    }
+
+    /**
+     * The same hue for the design-token theme the workspace installs.
+     *
+     * The component set and the token set each own a `ThreadAccent`; the composition root
+     * passes the token one to `ThreadWorkspace`, so both stacks must decode the persisted
+     * value identically. `INDIGO` is the token default, not a separate hue.
+     */
+    fun designAccent(accent: AccentScheme): DesignAccent = when (accent) {
+        AccentScheme.INDIGO -> DesignAccent.Indigo
+        AccentScheme.TEAL -> DesignAccent.Teal
+        AccentScheme.GREEN -> DesignAccent.Green
+        AccentScheme.AMBER -> DesignAccent.Amber
+        AccentScheme.ROSE -> DesignAccent.Rose
+        AccentScheme.VIOLET -> DesignAccent.Violet
     }
 
     fun accent(accent: AccentScheme): ThreadAccent = when (accent) {
@@ -126,10 +145,36 @@ object SettingsAppearanceMapper {
      * Restarting the app re-derives it from the persisted preferences.
      */
     fun themeStyle(preferences: AppearancePreferences): ThreadThemeStyle =
-        ThreadThemeStyle(
-            accent = accent(preferences.accent),
-            fontFamily = fontFamily(preferences.fontFamily),
-        )
+        themeStyle(preferences, resolveCustomFont = { null })
+
+    /**
+     * Resolves the imported face without touching the filesystem itself.
+     *
+     * `CUSTOM` with a readable [resolveCustomFont] result paints the imported face;
+     * a missing path, a deleted file or a resolver returning null falls back to
+     * [ThreadFontFamily.System] *and* clears the loaded family, so the control can
+     * report the fallback instead of pretending the custom face is active.
+     */
+    fun themeStyle(
+        preferences: AppearancePreferences,
+        resolveCustomFont: (String) -> androidx.compose.ui.text.font.FontFamily?,
+    ): ThreadThemeStyle {
+        val requested = fontFamily(preferences.fontFamily)
+        val loaded = if (requested == ThreadFontFamily.Custom) {
+            preferences.customFontPath?.takeIf(String::isNotBlank)?.let(resolveCustomFont)
+        } else {
+            null
+        }
+        return if (requested == ThreadFontFamily.Custom && loaded == null) {
+            ThreadThemeStyle(accent = accent(preferences.accent))
+        } else {
+            ThreadThemeStyle(
+                accent = accent(preferences.accent),
+                fontFamily = requested,
+                customFontFamily = loaded,
+            )
+        }
+    }
 
     fun motionMode(reducedMotion: Boolean): MotionMode =
         if (reducedMotion) MotionMode.REDUCED else MotionMode.SYSTEM
@@ -188,7 +233,20 @@ object SettingsAppearanceMapper {
     fun withFontFamily(
         preferences: AppearancePreferences,
         font: ThreadFontFamily,
-    ): AppearancePreferences = preferences.copy(fontFamily = fontFamily(font))
+    ): AppearancePreferences {
+        val domain = fontFamily(font)
+        return if (domain == InterfaceFont.CUSTOM) {
+            preferences.copy(fontFamily = domain)
+        } else {
+            // A stock face makes the imported path dead weight; drop it so a later
+            // re-selection cannot silently resurrect a removed file.
+            preferences.copy(
+                fontFamily = domain,
+                customFontPath = null,
+                customFontName = null,
+            )
+        }
+    }
 
     fun withAccent(
         preferences: AppearancePreferences,

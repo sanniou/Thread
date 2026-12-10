@@ -2,19 +2,27 @@ package ai.saniou.thread.feature.media
 
 import ai.saniou.coreui.platform.UserDataFileService
 import ai.saniou.coreui.platform.MediaFileService
+import ai.saniou.thread.feature.media.downloads.MediaDownloadTransport
+import ai.saniou.thread.feature.media.downloads.desktopMediaLibraryDirectory
 import ai.saniou.thread.network.NetworkPolicyProvider
 import ai.saniou.thread.network.SaniouHttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
 import java.awt.Image
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
 import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -32,7 +40,7 @@ import kotlinx.coroutines.withContext
 class DesktopMediaFileService(
     private val networkPolicy: NetworkPolicyProvider? = null,
     private val files: UserDataFileService,
-) : MediaFileService {
+) : MediaFileService, MediaDownloadTransport {
 
     private val client by lazy { SaniouHttpClient(networkPolicy) }
 
@@ -59,6 +67,65 @@ class DesktopMediaFileService(
             Toolkit.getDefaultToolkit().systemClipboard
                 .setContents(TransferableImage(image), null)
         }
+    }
+
+    /**
+     * Offline download: streams straight into the app's media library directory.
+     *
+     * This is the same `client` (DoH, proxy, timeout and rate limits) the viewer uses,
+     * so an offline copy obeys the user's network policy. The final name appears only
+     * after the complete body is written; a cancel/failure deletes the `.part` file and
+     * reports the real error. Progress is the bytes actually read off the socket.
+     */
+    override suspend fun download(
+        url: String,
+        suggestedFileName: String,
+        onProgress: (receivedBytes: Long, totalBytes: Long?) -> Unit,
+    ): Result<String> = try {
+        Result.success(withContext(Dispatchers.IO) {
+            require(url.startsWith("http://") || url.startsWith("https://")) {
+                "只支持 http(s) 下载地址：$url"
+            }
+            val response = client.get(url)
+            check(response.status.isSuccess()) {
+                "下载失败：HTTP ${response.status.value}"
+            }
+            val total = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+            val directory = desktopMediaLibraryDirectory().apply { mkdirs() }
+            val safeName = suggestedFileName
+                .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_")
+                .take(120)
+                .ifBlank { "media-${System.currentTimeMillis()}" }
+            val target = File(directory, safeName)
+            val temporary = File(directory, "$safeName.part")
+            val channel = response.bodyAsChannel()
+            val buffer = ByteArray(64 * 1024)
+            var received = 0L
+            try {
+                FileOutputStream(temporary).use { output ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = channel.readAvailable(buffer, 0, buffer.size)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        received += read
+                        onProgress(received, total)
+                    }
+                }
+                // Complete file on disk; only now does it become a rename target.
+                check(temporary.isFile && temporary.length() > 0) { "下载内容为空" }
+                if (target.exists()) target.delete()
+                check(temporary.renameTo(target)) { "无法写入媒体库：${target.absolutePath}" }
+                target.absolutePath
+            } catch (failure: Throwable) {
+                temporary.delete()
+                throw failure
+            }
+        })
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        Result.failure(error)
     }
 
     private suspend fun fetchBytes(url: String): ByteArray {

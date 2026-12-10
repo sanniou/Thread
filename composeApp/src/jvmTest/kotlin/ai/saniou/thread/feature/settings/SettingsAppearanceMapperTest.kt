@@ -327,4 +327,33 @@ class SettingsAppearanceMapperTest {
         assertEquals(1f, SettingsAppearanceMapper.windowOpacity(100))
         assertEquals(0.7f, SettingsAppearanceMapper.windowOpacity(50))
     }
+
+    /**
+     * The root passes the design-token accent to `ThreadWorkspace` and the component
+     * accent to `ThreadThemeStyleStore`; both decode the same persisted row, so a
+     * mismatch would paint two different hues in one window.
+     */
+    @Test
+    fun everyAccentSchemeMapsToTheSameHueOnBothStacks() {
+        val component = AccentScheme.entries.map(SettingsAppearanceMapper::accent)
+        val design = AccentScheme.entries.map(SettingsAppearanceMapper::designAccent)
+        assertEquals(AccentScheme.entries.size, component.size)
+        assertEquals(component.size, design.size)
+        // INDIGO is each stack's own default, not a distinct hue.
+        assertEquals(
+            ai.saniou.coreui.components.theme.ThreadAccent.Default,
+            SettingsAppearanceMapper.accent(AccentScheme.INDIGO),
+        )
+        assertEquals(
+            ai.saniou.coreui.design.tokens.ThreadAccent.Indigo,
+            SettingsAppearanceMapper.designAccent(AccentScheme.INDIGO),
+        )
+        // INDIGO is spelled `Default` on the component stack; every other hue shares a
+        // name, so comparing the remaining ordinals catches a dropped or swapped entry.
+        assertEquals(
+            component.drop(1).map { it.name },
+            design.drop(1).map { it.name },
+            "both stacks must name the same hues in the same order",
+        )
+    }
 }

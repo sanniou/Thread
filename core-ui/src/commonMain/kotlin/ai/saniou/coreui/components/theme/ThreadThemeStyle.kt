@@ -33,20 +33,25 @@ enum class ThreadAccent(val lightSeed: Color, val darkSeed: Color) {
  * Text family for every type role except `code`/`numeric` (always tabular mono).
  *
  * [System] is the untouched default stack, so a host that never installs a choice
- * renders exactly like the first launch. Generic Compose families are used because
- * a bundled font asset is not part of the token set; a user-picked font file
- * needs an `expect/actual` loader and is not offered.
+ * renders exactly like the first launch. [Custom] carries no family itself: the host
+ * loads the persisted file through `CustomFontPort` and installs it on
+ * [ThreadThemeStyle.customFontFamily]. When that load fails the style keeps [System],
+ * so a missing font degrades to the default stack instead of an unreadable one.
  */
-enum class ThreadFontFamily { System, Serif, Mono }
+enum class ThreadFontFamily { System, Serif, Mono, Custom }
 
 /** One immutable host-installed style override; [Default] paints the stock tokens. */
 @Immutable
 data class ThreadThemeStyle(
     val accent: ThreadAccent = ThreadAccent.Default,
     val fontFamily: ThreadFontFamily = ThreadFontFamily.System,
+    /** The loaded imported face; only non-null while [fontFamily] is [ThreadFontFamily.Custom]. */
+    val customFontFamily: FontFamily? = null,
 ) {
     val isDefault: Boolean
-        get() = accent == ThreadAccent.Default && fontFamily == ThreadFontFamily.System
+        get() = accent == ThreadAccent.Default &&
+            fontFamily == ThreadFontFamily.System &&
+            customFontFamily == null
 
     companion object {
         val Default: ThreadThemeStyle = ThreadThemeStyle()
@@ -111,9 +116,20 @@ fun ThreadTypography.withFontFamily(family: ThreadFontFamily): ThreadTypography 
     val next = when (family) {
         ThreadFontFamily.Serif -> FontFamily.Serif
         ThreadFontFamily.Mono -> FontFamily.Monospace
+        // The custom face travels on the style itself; without one the stock stack is
+        // the only honest rendering.
+        ThreadFontFamily.Custom -> return this
         ThreadFontFamily.System -> return this
     }
-    fun androidx.compose.ui.text.TextStyle.reface() = copy(fontFamily = next)
+    return withFontFamilyOverride(next, monoCode = family == ThreadFontFamily.Mono)
+}
+
+/** Re-faces every role with an already-loaded [family] (custom font, bundled face). */
+fun ThreadTypography.withFontFamilyOverride(
+    family: FontFamily,
+    monoCode: Boolean = false,
+): ThreadTypography {
+    fun androidx.compose.ui.text.TextStyle.reface() = copy(fontFamily = family)
     return copy(
         pageTitle = pageTitle.reface(),
         sectionTitle = sectionTitle.reface(),
@@ -127,7 +143,7 @@ fun ThreadTypography.withFontFamily(family: ThreadFontFamily): ThreadTypography 
         micro = micro.reface(),
         // `code` and `numeric` keep their monospace/tabular face unless the reader
         // explicitly asked for an all-mono interface.
-        code = if (family == ThreadFontFamily.Mono) code.reface() else code,
+        code = if (monoCode) code.reface() else code,
         numeric = numeric.reface(),
     )
 }
