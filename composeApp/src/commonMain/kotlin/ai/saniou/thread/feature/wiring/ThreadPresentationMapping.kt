@@ -217,8 +217,11 @@ internal fun Comment.toReplyPost(
             postId = target.id,
             authorName = target.author.name,
             excerpt = target.content.take(160),
-            refLabel = "#${target.floor}",
-            floor = target.floor,
+            // A source that names posts without floors (NMB) supplies its own `No.<id>`;
+            // printing `#0` for it would be a fabricated floor.
+            refLabel = target.postLabel ?: "#${target.floor}",
+            // A no-floor source has no ordinal to carry; 0 is the sentinel, not a floor.
+            floor = target.floor.takeIf { it > 0 },
         )
     }
     // The preview payload is a flat list: Tieba's `sub_post_list` carries no parent link, so
@@ -234,10 +237,12 @@ internal fun Comment.toReplyPost(
             depth = 0,
             // `replyToId` here is the parent post itself; printing ">>#<its floor>" on every
             // row would be noise, so only a target outside this block earns a reference.
+            // `>>` marks a reference to another floor; a source that names posts
+            // without floors (NMB) supplies its own `No.<id>` instead.
             refLabel = reply.replyToId
                 ?.takeIf { it != id }
-                ?.let { byId[it]?.floor }
-                ?.let { ">>#$it" },
+                ?.let { byId[it] }
+                ?.let { target -> target.postLabel ?: ">>#${target.floor}" },
             blockedReason = nestedBlockedReasons[reply.id],
         )
     }
@@ -292,8 +297,14 @@ internal fun Comment.toReplyPost(
         // Recovery is a moderator/author action the server itself gates: a floor the payload
         // did not mark recoverable must not offer 恢复, because the call would be refused.
         canRecover = isDeleted && canRecover && capabilities.supportsPostDeletion,
-        link = topic?.sourceUrl?.let { "$it#floor-$floor" }.orEmpty(),
+        link = when {
+            // A no-floor source addresses a post by its own id, not `#floor-0`.
+            floor <= 0 && postLabel != null -> topic?.sourceUrl?.let { "$it#${id}" }.orEmpty()
+            floor > 0 -> topic?.sourceUrl?.let { "$it#floor-$floor" }.orEmpty()
+            else -> topic?.sourceUrl.orEmpty()
+        },
         blockedReason = blockedReason,
+        postLabel = postLabel,
     )
 }
 

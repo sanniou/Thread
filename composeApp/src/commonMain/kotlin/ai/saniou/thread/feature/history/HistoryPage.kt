@@ -196,8 +196,13 @@ private fun HistoryRowItem(
                 },
                 tone = ThreadBadgeTone.Neutral,
             )
-            row.positionLabel?.let { floor ->
-                ThreadBadge(text = "#$floor 楼", tone = ThreadBadgeTone.Neutral)
+            val postLabel = row.postLabel
+            if (postLabel != null) {
+                ThreadBadge(text = postLabel, tone = ThreadBadgeTone.Neutral)
+            } else {
+                row.positionLabel?.let { floor ->
+                    ThreadBadge(text = "#$floor 楼", tone = ThreadBadgeTone.Neutral)
+                }
             }
             if (row.unread) {
                 ThreadBadge(text = "未读", tone = ThreadBadgeTone.Accent)

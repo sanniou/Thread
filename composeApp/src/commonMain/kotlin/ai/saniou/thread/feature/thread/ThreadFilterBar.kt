@@ -3,6 +3,7 @@ package ai.saniou.thread.feature.thread
 import ai.saniou.coreui.components.primitives.ThreadChip
 import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
 import ai.saniou.coreui.components.theme.ThreadTheme
+import ai.saniou.thread.feature.dialect.PostIdentity
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -155,8 +156,15 @@ internal fun ThreadFilterBar(
             }
             Spacer(Modifier.width(spacing.s4))
             if (dialect.supportsJump) {
-                val floor = focusFloor ?: 1
-                val label = state.totalFloors?.let { total -> "#$floor / $total" } ?: "#$floor"
+                // A no-floor source (NMB) pages; its chip names the page, never a post id.
+                val label = if (state.identity == PostIdentity.ThreadNo) {
+                    val page = state.pageIndex ?: 1
+                    state.totalPages?.takeIf { it > 0 }?.let { "第 $page/$it 页" }
+                        ?: "第 $page 页"
+                } else {
+                    val floor = focusFloor ?: 1
+                    state.totalFloors?.let { total -> "#$floor / $total" } ?: "#$floor"
+                }
                 ThreadChip(label = label, onClick = { onEvent(ThreadEvent.OpenJumpDialog) })
             }
         }

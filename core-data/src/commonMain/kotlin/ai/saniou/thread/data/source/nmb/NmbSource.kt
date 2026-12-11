@@ -603,12 +603,14 @@ class NmbSource(
             // NMB 没有分页 total，但串本身声明了总回复数（参考客户端 lightdao 用
             // `ceil(replyCount / 19)` 算页数）。`po` 端点由服务端过滤，过滤后的总数
             // 与 `replyCount` 不是同一份事实，所以只在不过滤时声称。`items` 现在只含
-            // 回复，与 `replyCount` 是同一份事实。
+            // 回复，与 `replyCount` 是同一份事实；页数也是同一份事实，不是 post id。
+            val pageCount = nmbThreadPageCount(thread.replyCount).takeIf { !isPoOnly }
             tokens.page(
                 items = comments,
                 nativePage = page,
                 hasMore = hasNextCommentPage(thread, page, isPoOnly),
                 totalItems = thread.replyCount.takeIf { !isPoOnly && it > 0 },
+                totalPages = pageCount?.toLong(),
             )
         }
     }
@@ -626,7 +628,8 @@ class NmbSource(
                     "$name 只支持 PAGE 跳转（声明精度：${pagingFamily.jumpCapability(PagingSurfaces.COMMENTS).accuracy}）"
                 )
             }
-            // 跳页是替换：没有可续接的前后令牌；超范围页就是空页，不能钳制。
+            // 跳页是替换：没有可续接的前后令牌；超范围页由调用方按 `totalPages` 拒绝，
+            // 适配器不把页码钳到最后一页（钳制会把一次越界请求伪装成成功）。
             val page = request.value.toInt()
             val thread = fetchThread(tid, page, isPoOnly)
             val comments = buildComments(threadId, thread, page)
@@ -636,6 +639,9 @@ class NmbSource(
                 previous = null,
                 hasMore = false,
                 totalItems = thread.replyCount.takeIf { !isPoOnly && it > 0 },
+                totalPages = nmbThreadPageCount(thread.replyCount)
+                    .takeIf { !isPoOnly }
+                    ?.toLong(),
                 pageIndex = page,
             )
         }
@@ -680,9 +686,10 @@ class NmbSource(
      * in makes page 1 20 rows while every other page is 19.
      *
      * NMB has **no floor**. Its own client labels a reply with its post id (`No.<id>`,
-     * lightdao `reply_item.dart:165`, `thread.dart:782`), and `ThreadDialect` renders
-     * `No.<floor>` for this source, so [Comment.floor] carries the reply id. That also keeps
-     * the reply order chronological: NMB ids increase over time.
+     * lightdao `reply_item.dart:165`, `thread.dart:782`), but that id is an identity, not an
+     * ordinal: putting it in [Comment.floor] made the `#N` gutter clip `#699`, made the rail
+     * read 69,920,996 as a floor total, and made a quote/page jump arithmetic on a post id.
+     * It now travels in [Comment.postLabel]; [Comment.floor] stays 0 ("no ordinal").
      */
     private fun buildComments(
         threadId: String,
@@ -704,8 +711,9 @@ class NmbSource(
                         // The id is the only identity the payload carries, and the reference
                         // prints exactly this number. A page-derived sequence would disagree
                         // with the site the moment a reply is deleted or a `po` page is used.
-                        floor = reply.id,
+                        floor = 0L,
                         opUserHash = thread.userHash,
+                        postLabel = "No.${reply.id}",
                     )
                 },
         )

@@ -48,7 +48,9 @@ class GlobalSearchRepositoryImplTest {
 
             val comment = response.results.single { it.type == GlobalSearchType.COMMENT }
             assertEquals("topic-kotlin", comment.contextId)
-            assertEquals("1 楼回复", comment.title)
+            // NMB floor 1 in the cache is a page row, not the OP: index/search copy uses
+            // the post reference instead of a fabricated floor.
+            assertEquals("No.comment-kotlin", comment.title)
 
             val article = response.results.single { it.type == GlobalSearchType.ARTICLE }
             assertEquals("Reader Feed", article.sourceName)

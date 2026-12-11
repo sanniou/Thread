@@ -312,6 +312,10 @@ data class ThreadState(
 
     /** `#12` / `No.12` / `12 楼` chip for a post, or null for the OP on floor sources. */
     fun identityLabel(post: ThreadPost): String? {
+        // A source that has no ordinal floor supplies its own display reference (NMB
+        // `No.<post id>`). It is deliberately not reparsed as a number: the rail, totals and
+        // jumps must keep treating this post as "no floor".
+        post.postLabel?.takeIf { it.isNotBlank() }?.let { return it }
         // 0 is the mappers' "server did not send a floor" sentinel. Printing "#0" would be a
         // fabricated number; a source that cannot address the post shows no chip instead.
         val floor = post.floor?.takeIf { it > 0 } ?: return null

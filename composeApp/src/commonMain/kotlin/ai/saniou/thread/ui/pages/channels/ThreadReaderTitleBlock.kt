@@ -16,6 +16,8 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.domain.paging.JumpTarget
+import ai.saniou.thread.feature.dialect.PostIdentity
 import ai.saniou.thread.feature.thread.PostKind
 import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.feature.thread.ThreadEvent
@@ -82,7 +84,10 @@ internal fun ReaderTitleBlock(
     val original = state.posts.firstOrNull { it.kind == PostKind.Original }
     val bylineTime = original?.timeLabel?.takeIf { it.isNotBlank() }
         ?: header.lastReplyLabel.orEmpty()
+    // `totalItems` is the source's reply count on a page-slice source. NMB has no floors,
+    // so the total must not be printed as a floor count (and never as the topic id).
     val floorTotal = state.totalItems
+    val totalUnit = if (state.identity == PostIdentity.ThreadNo) "回复" else "楼"
     val authorProfileClick: (() -> Unit)? = if (
         header.authorId.isNotBlank() && onOpenProfile != null
     ) {
@@ -189,7 +194,7 @@ internal fun ReaderTitleBlock(
                 val meta = buildList {
                     if (bylineTime.isNotBlank()) add(bylineTime)
                     if (header.channelName.isNotBlank()) add("来自 ${header.channelName}")
-                    if (floorTotal != null) add("共 $floorTotal 楼")
+                    if (floorTotal != null) add("共 $floorTotal $totalUnit")
                 }.joinToString(" · ")
                 if (meta.isNotBlank()) {
                     BasicText(
@@ -348,7 +353,13 @@ private fun TitleMenu(
                         }
                     }
                     if (canJump) {
-                        TitleMenuRow("跳转楼层") {
+                        TitleMenuRow(
+                            if (state.jumpCapability?.target == JumpTarget.PAGE) {
+                                "跳转页码"
+                            } else {
+                                "跳转楼层"
+                            },
+                        ) {
                             open = false
                             onEvent(ThreadEvent.OpenJumpDialog)
                         }

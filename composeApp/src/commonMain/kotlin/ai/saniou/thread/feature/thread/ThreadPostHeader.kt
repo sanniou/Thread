@@ -252,9 +252,10 @@ private fun quoteMenuItems(
             enabled = quote.excerpt.isNotBlank(),
         ),
     )
-    val floor = quote.floor
-    if (floor != null && onCopyFloor != null) {
-        add(ThreadPopoverEntry.Item(label = "复制引用号 #$floor", onClick = onCopyFloor))
+    val reference = quote.floor?.takeIf { it > 0 }?.let { "#$it" }
+        ?: quote.refLabel?.takeIf { it.isNotBlank() }
+    if (reference != null && onCopyFloor != null) {
+        add(ThreadPopoverEntry.Item(label = "复制引用号 $reference", onClick = onCopyFloor))
     } else {
         add(
             ThreadPopoverEntry.Item(

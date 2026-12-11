@@ -285,6 +285,16 @@ object ThreadReducer {
             event.mode == ThreadPageLoad.Jump -> data.focusPostId
             else -> null
         }
+        // A page jump has no target floor/post: the whole page is the destination. Without
+        // a scroll request the list kept its old index (often the bottom) after the rows were
+        // replaced, so “跳到第 3 页” looked like a no-op. Land on the page's first reply.
+        val pageLandingId = if (
+            event.mode == ThreadPageLoad.Jump && pendingFloor == null && jumpTargetId == null
+        ) {
+            (posts.firstOrNull { it.kind != PostKind.Original } ?: posts.firstOrNull())?.id
+        } else {
+            null
+        }
 
         if (pendingFloor != null) {
             if (jumpTargetId != null) {
@@ -374,6 +384,11 @@ object ThreadReducer {
             jumpTargetId != null -> {
                 effects += ThreadEffect.ScrollToPost(jumpTargetId)
                 next.withScroll(jumpTargetId).reduction(effects)
+            }
+
+            pageLandingId != null -> {
+                effects += ThreadEffect.ScrollToPost(pageLandingId, highlight = false)
+                next.withScroll(pageLandingId, highlight = false).reduction(effects)
             }
 
             else -> next.reduction(effects)

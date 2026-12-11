@@ -236,6 +236,13 @@ data class ThreadPost(
      * initials disc.
      */
     val authorAvatarUrl: String = "",
+    /**
+     * The source's own display reference for a post without an ordinal floor.
+     *
+     * NMB prints `No.<post id>`; [floor] stays 0 because the number is an identity, not a
+     * position. The page renders this verbatim and the rail/progress code never parses it.
+     */
+    val postLabel: String? = null,
 ) {
     val showsNested: Boolean get() = nestedReplies.isNotEmpty() || nestedTotal > 0
     val authorInitial: String get() = authorName.trim().take(1).uppercase()

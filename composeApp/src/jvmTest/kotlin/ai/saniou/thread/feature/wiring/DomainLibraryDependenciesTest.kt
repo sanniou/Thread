@@ -16,6 +16,7 @@ import ai.saniou.thread.feature.format.absoluteDateTimeLabel
 import ai.saniou.thread.feature.library.LibraryItem
 import ai.saniou.thread.feature.library.LibraryQuery
 import ai.saniou.thread.feature.library.LibraryType
+import ai.saniou.thread.feature.library.floorBadgeLabel
 import androidx.paging.PagingSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -258,6 +259,28 @@ class DomainLibraryDependenciesTest {
         assertEquals("9001", item.postId)
         assertEquals(7L, item.floor)
         assertTrue(item.opensThread)
+    }
+
+    @Test
+    fun anNmbFloorBookmarkPrintsItsPostReferenceInsteadOfFloorZero() {
+        val bookmark = Bookmark.Quote(
+            id = "nmb.Comment.69920996",
+            createdAt = Instant.fromEpochMilliseconds(now - 60_000),
+            tags = emptyList(),
+            content = "匿名回复",
+            sourceId = "69920996",
+            sourceType = "nmb.Comment",
+            topicId = "1001",
+            postId = "69920996",
+            floor = 0,
+        )
+
+        val item = bookmark.toLibraryItem(now)
+
+        assertEquals("No.69920996", item.postLabel)
+        assertEquals("No.69920996", floorBadgeLabel(item.postLabel, item.floor))
+        assertNull(floorBadgeLabel(null, 0L), "a 0 floor prints no floor phrase")
+        assertEquals("#7 楼", floorBadgeLabel(null, 7L))
     }
 
     @Test

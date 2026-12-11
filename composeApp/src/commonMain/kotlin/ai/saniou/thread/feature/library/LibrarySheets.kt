@@ -236,8 +236,8 @@ internal fun LibraryDetailSheet(
                     DetailField(label = "摘录", value = bookmark.content)
                     DetailField(label = "来源类型", value = bookmark.sourceType)
                     DetailField(label = "来源 id", value = bookmark.sourceId)
-                    if (bookmark.floor != null) {
-                        DetailField(label = "收藏楼层", value = "#${bookmark.floor} 楼")
+                    floorBadgeLabel(item.postLabel, item.floor)?.let { label ->
+                        DetailField(label = "收藏楼层", value = label)
                     }
                     if (item.reminderDue) {
                         DetailField(label = "提醒", value = "已到期")

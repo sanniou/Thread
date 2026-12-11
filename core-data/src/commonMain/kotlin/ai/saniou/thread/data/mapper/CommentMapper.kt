@@ -1,5 +1,6 @@
 package ai.saniou.thread.data.mapper
 
+import ai.saniou.thread.data.source.nmb.NMBSourceId
 import ai.saniou.thread.db.table.forum.ImageQueries
 import ai.saniou.thread.db.table.forum.CommentQueries
 import ai.saniou.thread.domain.model.forum.Author
@@ -42,6 +43,12 @@ fun EntityComment.toDomain(
     )?.executeAsList()?.map { it.toDomain() }
         ?: emptyList()
 
+    // Migration-safe NMB read: older rows stored the page-derived sequence in `floor` (the
+    // column has no post-label field), and the pager wrote the first reply of a page as 1.
+    // NMB never has an ordinal floor, so *any* cached row normalizes to `No.<id>` at 0
+    // instead of trusting the stored number (which misread that first reply as the OP).
+    val nmbPostLabel = if (sourceId == NMBSourceId) "No.$id" else null
+
     return Comment(
         id = id,
         topicId = topicId,
@@ -55,7 +62,7 @@ fun EntityComment.toDomain(
         content = content,
         images = images,
         isAdmin = admin > 0,
-        floor = floor,
+        floor = if (nmbPostLabel != null) 0L else floor,
         replyToId = replyToId,
         sourceId = sourceId,
         agreeCount = agreeCount,
@@ -63,6 +70,7 @@ fun EntityComment.toDomain(
         subCommentCount = subCommentCount.toInt(),
         authorLevel = authorLevel?.toInt(),
         isPo = isPo,
+        postLabel = nmbPostLabel,
         subCommentsPreview = if (includeSubComments) {
             commentQueries?.getSubCommentPreviews(sourceId, id, 3)
                 ?.executeAsList()

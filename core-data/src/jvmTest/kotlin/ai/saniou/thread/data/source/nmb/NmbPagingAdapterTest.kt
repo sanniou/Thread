@@ -30,6 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -137,8 +138,10 @@ class NmbPagingAdapterTest {
                     request = PageRequest(limit = 19, queryFingerprint = "po:1;rev:0"),
                 ).getOrThrow()
 
-                // `po` 是服务端过滤后的列表，参考客户端同样显示 `No.<id>`。
-                assertEquals((1L..19L).toList(), page.items.map { it.floor })
+                // `po` 是服务端过滤后的列表，参考客户端同样显示 `No.<id>`。楼层号不是
+                // 序号：floor 保持 0（“没有楼层”），post id 走独立的展示引用字段。
+                assertEquals((1L..19L).map { 0L }, page.items.map { it.floor })
+                assertEquals((1L..19L).map { "No.$it" }, page.items.map { it.postLabel })
             }
         }
     }
@@ -163,11 +166,19 @@ class NmbPagingAdapterTest {
                 // 页大小一致（旧行为是 PO + 19 = 20 行，导致后续每页的楼层算术错一位）。
                 assertEquals(19, first.items.size)
                 assertTrue(first.items.none { it.id == "1001" }, "主楼不在评论页里")
-                // NMB 没有楼层号：参考客户端显示的是回复 id（`No.<id>`），所以 floor 就是 id。
-                assertEquals((1L..19L).toList(), first.items.map { it.floor })
+                // NMB 没有楼层号：参考客户端显示的是回复 id（`No.<id>`），但那是身份不是
+                // 序号；floor 必须是 0，postLabel 才是展示引用。
+                assertEquals((1L..19L).map { 0L }, first.items.map { it.floor })
+                assertEquals((1L..19L).map { "No.$it" }, first.items.map { it.postLabel })
+                assertTrue(
+                    first.items.none { it.floor == it.id.toLong() },
+                    "post id must never be exposed as an ordinal floor",
+                )
                 // `ReplyCount` 是服务端声明的回复条数（不含主楼）。
                 assertEquals(25L, first.totalItems)
-                assertNull(first.totalPages, "NMB has no server page count")
+                assertNotEquals("1001", first.totalItems?.toString(), "totalItems is replies, not topic id")
+                // 25 条回复 / 每页 19 条 = 2 页；这是由 replyCount/19 得到的真实页数。
+                assertEquals(2L, first.totalPages, "25 条回复 = 2 页")
                 assertTrue(first.hasMore, "25 条回复 / 每页 19 条 = 2 页")
 
                 val second = source.getTopicCommentsPage(
@@ -181,9 +192,11 @@ class NmbPagingAdapterTest {
                     ),
                 ).getOrThrow()
                 assertEquals(2, second.pageIndex)
-                // 第二页只有剩余的 6 条回复，且是最后一页；楼层接着第 1 页。
+                // 第二页只有剩余的 6 条回复，且是最后一页；楼层仍然是“没有序号”。
                 assertEquals(6, second.items.size)
-                assertEquals((20L..25L).toList(), second.items.map { it.floor })
+                assertEquals((20L..25L).map { 0L }, second.items.map { it.floor })
+                assertEquals((20L..25L).map { "No.$it" }, second.items.map { it.postLabel })
+                assertEquals(2L, second.totalPages)
                 assertFalse(second.hasMore, "第 2 页已经覆盖全部 25 条回复")
                 assertNull(second.next)
                 assertTrue(first.items.none { it.id in second.items.map { other -> other.id } })
@@ -228,7 +241,8 @@ class NmbPagingAdapterTest {
                 ).getOrThrow()
                 // 评论页只返回回复；主楼来自主题头部，不再算进页行数。
                 assertEquals(1, first.items.size, "1 条回复")
-                assertEquals(listOf(1L), first.items.map { it.floor })
+                assertEquals(listOf(0L), first.items.map { it.floor })
+                assertEquals(listOf("No.1"), first.items.map { it.postLabel })
                 assertFalse(first.hasMore, "1 条回复只有 1 页")
                 assertNull(first.next)
             }
@@ -407,6 +421,30 @@ class NmbPagingAdapterTest {
                     contract.harness.requests.single().queryParameters()["page"]?.single(),
                 )
             }
+        }
+    }
+
+    @Test
+    fun aPageJumpRequestsThatPageAndReportsTheRealPageCount() = runBlocking {
+        TestDb().use { db ->
+            ktorfitContract(json("/thread", thread(replyCount = 60, replies = 39..57)))
+                .use { contract ->
+                    val source = contract.source(db)
+
+                    val page = source.jump(
+                        threadId = "1001",
+                        request = JumpRequest(JumpTarget.PAGE, 3),
+                    ).getOrThrow()
+
+                    assertEquals(3, page.pageIndex)
+                    assertEquals("3", contract.harness.requests.single().queryParameters()["page"]?.single())
+                    assertEquals(60L, page.totalItems)
+                    // ceil(60/19) = 4 pages: the pill/jump validator reads a page count, not a
+                    // post id or floor.
+                    assertEquals(4L, page.totalPages)
+                    assertEquals((39L..57L).map { 0L }, page.items.map { it.floor })
+                    assertEquals((39L..57L).map { "No.$it" }, page.items.map { it.postLabel })
+                }
         }
     }
 

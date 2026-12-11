@@ -156,18 +156,47 @@ class ThreadReducerTest {
         assertEquals("3", opened.state.jumpInput, "预填当前页，而不是回复 id")
 
         val tooHigh = ThreadReducer.reduce(
-            opened.state.copy(jumpInput = "99"),
+            opened.state.copy(jumpInput = "53"),
             ThreadEvent.SubmitJump,
         )
         assertEquals("页码超出范围（共 52 页）", tooHigh.state.jumpError)
+        assertTrue(
+            tooHigh.effects.none { it is ThreadEffect.LoadPage },
+            "an out-of-range page must not be requested",
+        )
 
         val submitted = ThreadReducer.reduce(
-            opened.state.copy(jumpInput = "7"),
+            opened.state.copy(jumpInput = "3"),
             ThreadEvent.SubmitJump,
         )
         val load = submitted.effects.filterIsInstance<ThreadEffect.LoadPage>().single()
-        assertEquals(JumpRequest(JumpTarget.PAGE, 7L), load.request.jump)
+        assertEquals(JumpRequest(JumpTarget.PAGE, 3L), load.request.jump)
         assertEquals(ThreadPageLoad.Jump, load.mode)
+
+        // A page jump has no target post id; the landing page itself is the destination, so
+        // the reducer must still ask the viewport to move (the old code replaced the rows at
+        // the old scroll index, which read as "jump does nothing").
+        val landing = ThreadPost(
+            id = "r-69920996",
+            topicId = "1001",
+            kind = PostKind.Reply,
+            floor = 0,
+            postLabel = "No.69920996",
+            authorName = "dave",
+            body = "第 3 页第一条",
+        )
+        val loaded = ThreadReducer.reduce(
+            submitted.state,
+            ThreadEvent.Loaded(
+                page(listOf(landing), page = 3).copy(
+                    jumpCapability = pageJump,
+                    totalPages = 52,
+                ),
+                ThreadPageLoad.Jump,
+            ),
+        )
+        assertEquals(landing.id, loaded.state.scrollRequest?.postId)
+        assertTrue(loaded.effects.any { it == ThreadEffect.ScrollToPost(landing.id, false) })
 
         val blank = ThreadReducer.reduce(
             opened.state.copy(jumpInput = "abc"),

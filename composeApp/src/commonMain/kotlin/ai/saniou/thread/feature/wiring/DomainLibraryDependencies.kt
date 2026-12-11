@@ -3,6 +3,7 @@ package ai.saniou.thread.feature.wiring
 import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.bookmark.Bookmark
+import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.repository.BookmarkCommentTarget
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.SubscriptionRepository
@@ -315,6 +316,7 @@ internal fun Bookmark.toLibraryItem(
                 else -> this.topicId?.takeIf { it.isNotBlank() } ?: commentTarget?.topicId
             }
             val articleId = articleIdOrNull()
+            val resolvedPostId = postId ?: sourceId.takeIf { isFloor }
             LibraryItem(
                 bookmark = this,
                 type = LibraryType.Quote,
@@ -330,8 +332,13 @@ internal fun Bookmark.toLibraryItem(
                 articleId = articleId,
                 source = SourceIdentityTable.accentFor(threadSourceId ?: "feed"),
                 read = read,
-                postId = postId ?: sourceId.takeIf { isFloor },
+                postId = resolvedPostId,
                 floor = floor ?: commentTarget?.floor,
+                // NMB has no ordinal floor: the saved post id is the reference and is
+                // shown as `No.<id>` instead of a fabricated `#0 楼`.
+                postLabel = resolvedPostId
+                    ?.takeIf { isFloor && threadSourceId == SourceType.NMB.value }
+                    ?.let { "No.$it" },
                 name = name,
                 reminderDue = reminderAt?.toEpochMilliseconds()?.let { it <= nowMs } == true,
             )

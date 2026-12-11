@@ -85,6 +85,35 @@ class ThreadFloorReplyTest {
     }
 
     @Test
+    fun anNmbReplyNamesItsFullPostReferenceInsteadOfAFabricatedFloor() = runDesktopComposeUiTest {
+        setContent {
+            ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                PostFloor(
+                    post = ThreadPost(
+                        id = "69920996",
+                        topicId = "t1",
+                        kind = ai.saniou.thread.feature.thread.PostKind.Reply,
+                        floor = 0,
+                        postLabel = "No.69920996",
+                        authorName = "无名氏",
+                        body = "正文",
+                    ),
+                    supportsLike = false,
+                    likeLabel = "赞",
+                    canReply = true,
+                    identityLabel = "No.69920996",
+                    onEvent = {},
+                )
+            }
+        }
+        waitForIdle()
+
+        onNodeWithText("No.69920996").assertExists()
+        onNodeWithText("#69920996").assertDoesNotExist()
+        onNodeWithContentDescription("回复 No.69920996").assertExists()
+    }
+
+    @Test
     fun theComposerChipNamesTheChosenTarget() = runDesktopComposeUiTest {
         setContent {
             ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {

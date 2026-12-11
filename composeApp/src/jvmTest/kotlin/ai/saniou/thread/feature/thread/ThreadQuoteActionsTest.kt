@@ -76,7 +76,7 @@ class ThreadQuoteActionsTest {
 
     @Test
     fun refusesToCopyAFloorTheQuoteDoesNotCarry() {
-        val effects = effectsFor(CopyQuoteFloor("r2"), quote.copy(floor = null))
+        val effects = effectsFor(CopyQuoteFloor("r2"), quote.copy(floor = null, refLabel = null))
         assertTrue(
             effects.filterIsInstance<ThreadEffect.CopyText>().isEmpty(),
             "a quote without a floor must never fabricate one",
@@ -105,7 +105,7 @@ class ThreadQuoteActionsTest {
 
     @Test
     fun theMenuOffersTheFourActionsAndDisablesTheFloorEntryWhenAbsent() = runComposeUiTest {
-        val withoutFloor = quote.copy(floor = null)
+        val withoutFloor = quote.copy(floor = null, refLabel = null)
         setContent {
             TestTheme(width = 900.dp, height = 800.dp) {
                 ThreadPostItem(

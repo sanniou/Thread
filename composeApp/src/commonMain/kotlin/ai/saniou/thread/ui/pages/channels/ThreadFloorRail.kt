@@ -54,8 +54,9 @@ internal fun ThreadFloorRail(
         )
         Column(modifier = Modifier.fillMaxHeight()) {
             posts.forEachIndexed { index, post ->
-                val floor = post.floor ?: (index + 1).toLong()
-                val description = "跳到第 $floor 楼"
+                // Position comes from the loaded row's index, never from a floor/post id:
+                // an 8-digit NMB id must not stretch the rail or move its thumb.
+                val description = railTickDescription(post, index)
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -82,3 +83,9 @@ internal fun ThreadFloorRail(
         }
     }
 }
+
+/** Talkback label for one rail tick; the tick's geometry is index-based, not label-based. */
+internal fun railTickDescription(post: ThreadPost, index: Int): String =
+    post.postLabel?.takeIf { it.isNotBlank() }?.let { "跳到 $it" }
+        ?: post.floor?.takeIf { it > 0 }?.let { "跳到第 $it 楼" }
+        ?: "跳到第 ${index + 1} 条"

@@ -138,8 +138,17 @@ fun Thread.toDomain(
     comments = replies
         .filter { it.id != 9999999L }
         // NMB has no floors; a page-relative `index + 2` disagreed with the site's post id the
-        // moment a reply was deleted. 0 is the "unknown" sentinel every identity chip filters.
-        .map { reply -> reply.toDomain(id.toString(), cdnUrl, floor = 0L, opUserHash = userHash) },
+        // moment a reply was deleted. The id is the display reference (`No.<id>`), never an
+        // ordinal: floor stays 0.
+        .map { reply ->
+            reply.toDomain(
+                id.toString(),
+                cdnUrl,
+                floor = 0L,
+                opUserHash = userHash,
+                postLabel = "No.${reply.id}",
+            )
+        },
     summary = null,
     tags = mutableListOf<Tag>().apply {
         // 回复的 `sage` 在参考实现里驱动每条回复的「已SAGE」标记（lightdao
@@ -157,10 +166,10 @@ fun Thread.toDomain(
 /**
  * One NMB reply as a [Comment].
  *
- * [floor] has to come from the caller: the payload carries no floor at all (see the comment on
- * the field below), and a hardcoded 1 made every reply indistinguishable from the OP — the
- * reader filters `floor == 1` out as the pinned original, so a 990-reply thread rendered zero
- * replies while the footer kept paging.
+ * The payload carries no floor: a reply is identified by its post id, which the site
+ * prints as `No.<id>`. [floor] therefore stays `0` (the "no ordinal" sentinel) and the
+ * display reference travels in [Comment.postLabel]; overloading the floor with an 8-digit
+ * id made every `#N` gutter, floor total and jump read the id as an ordinal position.
  */
 @OptIn(ExperimentalTime::class)
 fun ThreadReply.toDomain(
@@ -169,6 +178,8 @@ fun ThreadReply.toDomain(
     floor: Long,
     /** The thread author's hash: NMB identifies the 楼主 by hash, not by name or id. */
     opUserHash: String? = null,
+    /** The source's own reference label (`No.<id>`); never parsed as a number. */
+    postLabel: String? = null,
 ): Comment {
     return Comment(
         id = id.toString(),
@@ -180,10 +191,11 @@ fun ThreadReply.toDomain(
         images = createImageList(img, ext, cdnUrl),
         isAdmin = admin > 0,
         isPo = opUserHash != null && userHash == opUserHash,
-        // `page`-derived at the call site; the payload itself carries no floor.
+        // The payload itself carries no floor; `0` is the "not an ordinal" sentinel.
         floor = floor,
         replyToId = null,
         sourceId = "nmb",
+        postLabel = postLabel,
     )
 }
 
@@ -244,8 +256,14 @@ fun ForumThread.toDomain(
             ?: now.nowToEpochMilliseconds()),
         comments = replies.map { reply ->
             // No floor is knowable here: NMB numbers posts, not floors, and a listing preview
-            // has no page context. 0 keeps the identity chip off instead of inventing a number.
-            reply.toDomain(id.toString(), cdnUrl, floor = 0L, opUserHash = userHash)
+            // has no page context. The post id is the reference (`No.<id>`), not an ordinal.
+            reply.toDomain(
+                id.toString(),
+                cdnUrl,
+                floor = 0L,
+                opUserHash = userHash,
+                postLabel = "No.${reply.id}",
+            )
         },
     )
 }

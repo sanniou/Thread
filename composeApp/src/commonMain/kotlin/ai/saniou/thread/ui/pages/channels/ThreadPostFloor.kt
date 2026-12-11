@@ -64,6 +64,14 @@ internal fun PostFloor(
     post: ThreadPost,
     supportsLike: Boolean,
     likeLabel: String,
+    /**
+     * Source-resolved identity chip (`#12` for a floor, `No.69920996` for NMB).
+     *
+     * Never assume `#<floor>`: an NMB reply's id is an identity, not an ordinal, and
+     * printing `#` in front of it clipped `#699` out of an 8-digit post id.
+     */
+    identityLabel: String? = post.postLabel
+        ?: post.floor?.takeIf { it > 0 }?.let { "#$it" },
     /** True when the dialect has a reply endpoint; hides the per-floor 回复 glyph otherwise. */
     canReply: Boolean = false,
     /** The dialect's poll-vote capability; false renders the poll read-only. */
@@ -93,27 +101,35 @@ internal fun PostFloor(
         if (hideMode == ai.saniou.thread.domain.model.block.BlockHideMode.HIDDEN) return
         BlockedFloorRow(
             floor = post.floor,
+            reference = identityLabel,
             reason = blockedReason,
             onReveal = { reveal.reveal(post.id) },
         )
         return
     }
+    val reference = if (post.postLabel != null) identityLabel else null
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.s16, vertical = spacing.s20),
         horizontalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
-        // Fixed 32dp gutter so avatars line up whether the floor number is 1 or 4 digits.
-        Box(modifier = Modifier.width(ThreadFloorGutter)) {
-            if (post.floor != null) {
+        // The gutter is wide enough for the source's own reference: a floor needs 32dp,
+        // but `No.69920996` is an identity, not a number to truncate into `#699`.
+        Box(
+            modifier = Modifier.width(
+                if (post.postLabel != null) ThreadPostLabelGutter else ThreadFloorGutter,
+            ),
+        ) {
+            if (identityLabel != null) {
                 BasicText(
-                    text = "#${post.floor}",
+                    text = identityLabel,
                     style = typography.meta.copy(
                         color = colors.inkMuted,
                         fontFeatureSettings = "tnum",
                     ),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -161,7 +177,11 @@ internal fun PostFloor(
                         icon = ThreadIconName.Reply,
                         label = null,
                         tint = colors.inkMuted,
-                        contentDescription = post.floor?.let { "回复第 $it 楼" } ?: "回复本楼",
+                        contentDescription = when {
+                            reference != null -> "回复 $reference"
+                            post.floor != null -> "回复第 ${post.floor} 楼"
+                            else -> "回复本楼"
+                        },
                         onClick = { onEvent(ThreadEvent.ReplyTo(post.id)) },
                     )
                 }
@@ -176,12 +196,16 @@ internal fun PostFloor(
                         tint = if (post.liked) colors.accent else colors.inkMuted,
                         contentDescription = buildString {
                             append(if (post.liked) "取消$likeLabel" else likeLabel)
-                            post.floor?.let { append("第 $it 楼") }
+                            if (reference != null) {
+                                append(" $reference")
+                            } else {
+                                post.floor?.let { append("第 $it 楼") }
+                            }
                         },
                         onClick = { onEvent(ThreadEvent.ToggleLike(post.id)) },
                     )
                 }
-                FloorMenu(post = post, onEvent = onEvent)
+                FloorMenu(post = post, identityLabel = identityLabel, onEvent = onEvent)
             }
             when {
                 post.isDeleted -> BasicText(
@@ -251,6 +275,9 @@ internal fun PostFloor(
 /** Fixed width of the floor-number gutter, before the avatar. */
 internal val ThreadFloorGutter: androidx.compose.ui.unit.Dp = 32.dp
 
+/** Wider gutter for a source's own reference (`No.69920996`), which is not a floor. */
+internal val ThreadPostLabelGutter: androidx.compose.ui.unit.Dp = 80.dp
+
 /** Icon + optional count, no chrome: the board's floor actions are plain glyphs. */
 @Composable
 private fun FloorAction(
@@ -298,14 +325,22 @@ private fun FloorAction(
  * the same radius/hairline/ink tokens as the rest of the reader.
  */
 @Composable
-private fun FloorMenu(post: ThreadPost, onEvent: (ThreadEvent) -> Unit) {
+private fun FloorMenu(
+    post: ThreadPost,
+    identityLabel: String?,
+    onEvent: (ThreadEvent) -> Unit,
+) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     var open by remember { mutableStateOf(false) }
     Box {
         ThreadIconButton(
-            contentDescription = post.floor?.let { "第 $it 楼更多操作" } ?: "更多操作",
+            contentDescription = when {
+                post.postLabel != null && identityLabel != null -> "$identityLabel 更多操作"
+                post.floor != null -> "第 ${post.floor} 楼更多操作"
+                else -> "更多操作"
+            },
             onClick = { open = true },
             variant = ThreadIconButtonVariant.Plain,
             size = ThreadIconButtonSize.Small,

@@ -59,7 +59,14 @@ INSERT INTO SmartCollectionIndexEntity(
 SELECT
     'COMMENT:' || comment.sourceId || ':' || comment.id,
     'COMMENT', comment.id, comment.sourceId, comment.sourceId, comment.topicId,
-    COALESCE(NULLIF(comment.title, ''), comment.floor || ' 楼回复'),
+    COALESCE(NULLIF(comment.title, ''),
+        CASE
+            -- NMB has no floor: its replies are addressed by post id (`No.<id>`).
+            WHEN comment.sourceId = 'nmb' THEN 'No.' || comment.id
+            -- A stored 0 is the "no ordinal" sentinel; never index "0 楼回复".
+            WHEN comment.floor > 0 THEN comment.floor || ' 楼回复'
+            ELSE '回复'
+        END),
     comment.content, comment.authorName, '',
     CASE WHEN topic.lastVisitedAt IS NULL THEN 1 ELSE 0 END,
     0,

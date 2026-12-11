@@ -1,6 +1,7 @@
 package ai.saniou.thread.data.repository
 
 import ai.saniou.corecommon.coroutines.ioDispatcher
+import ai.saniou.thread.data.source.nmb.NMBSourceId
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.search.GlobalSearchResponse
 import ai.saniou.thread.domain.model.search.GlobalSearchResult
@@ -66,7 +67,13 @@ class GlobalSearchRepositoryImpl(
                         id = row.id,
                         sourceId = row.sourceId,
                         sourceName = sourceName(row.sourceId),
-                        title = row.title?.takeIf(String::isNotBlank) ?: "${row.floor} 楼回复",
+                        title = row.title?.takeIf(String::isNotBlank) ?: when {
+                            // NMB has no floor: use the post reference, never the cached
+                            // page-order value or a fabricated `0 楼回复`.
+                            row.sourceId == NMBSourceId -> "No.${row.id}"
+                            row.floor > 0 -> "${row.floor} 楼回复"
+                            else -> "回复"
+                        },
                         snippet = excerpt(row.content),
                         author = row.authorName,
                         publishedAtEpochMillis = row.createdAt,

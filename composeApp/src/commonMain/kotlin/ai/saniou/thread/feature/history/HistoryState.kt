@@ -6,6 +6,7 @@ import ai.saniou.thread.domain.model.history.HistoryArticle
 import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
+import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
@@ -70,10 +71,18 @@ data class HistoryRow(
     /** Floor the row carries, when it has one; never a guessed number. */
     val positionLabel: String?
         get() = when (val value = item) {
-            is HistoryPost -> value.position?.toString()
-            is HistoryReply -> value.floor?.toString()
+            is HistoryPost -> value.position?.takeIf { it > 0 }?.toString()
+            is HistoryReply -> value.floor?.takeIf { it > 0 }?.toString()
             is HistoryArticle -> null
         }
+
+    /** `No.<id>` for a source that names posts without floors (NMB). */
+    val postLabel: String?
+        get() = (item as? HistoryReply)
+            ?.takeIf { it.sourceId == SourceType.NMB.value }
+            ?.postId
+            ?.takeIf { it.isNotBlank() }
+            ?.let { "No.$it" }
 
     /** True when this row names a target that can be opened at all. */
     val canOpen: Boolean get() = opensThread || opensArticle

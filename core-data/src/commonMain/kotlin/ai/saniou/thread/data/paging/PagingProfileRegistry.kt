@@ -25,8 +25,8 @@ import ai.saniou.thread.domain.paging.PagingProfile
  * - Tieba topic/comments：POST_NUMBER 最近页（pn 只能到页，`poOnly`
  *   使楼层不连续，无法由页反推楼层）；
  * - Tieba/NMB feed/channel：PAGE 精确；
- * - NMB comments：PAGE 精确，不依赖 total（无 total，远端页返回空页
- *   应报告而不是钳制）；
+ * - NMB comments：PAGE 精确；`ReplyCount` 同时给出回复总数与 `ceil(/19)` 页数，
+ *   越界页由调用方按 `totalPages` 拒绝，适配器不偷偷钳制；
  * - 社交与本地表面：不支持跳页，只有"加载更多"。
  *
  * 对未知 source 或未知 surface 提供确定性的保守回退。
@@ -265,8 +265,10 @@ object PagingProfileRegistry {
                     numbered(
                         NMB_PAGE_SIZE,
                         pageBase = 1,
-                        // 串载荷里的 `ReplyCount` 是服务端声明的条数；没有页数。
+                        // 串载荷里的 `ReplyCount` 是服务端声明的条数；固定 19 条/页，
+                        // 所以总页数 `ceil(ReplyCount/19)` 也是服务端事实。
                         supportsTotalItems = true,
+                        supportsTotalPages = true,
                         jump = pageJump(requiresTotal = false),
                     ),
                 )

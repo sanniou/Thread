@@ -59,7 +59,14 @@ internal fun ThreadFloorRail(
         verticalArrangement = Arrangement.spacedBy(spacing.s1),
     ) {
         Text(
-            text = current.floor?.toString() ?: "1",
+            // A no-floor source labels posts `No.<id>`; that reference cannot fit the 64dp
+            // column and would clip. Show the page index instead (the same position the
+            // counter reports); the full reference stays in each tick's talkback label.
+            text = if (state.dialect.identity == ai.saniou.thread.feature.dialect.PostIdentity.ThreadNo) {
+                state.pageIndex?.toString() ?: "1"
+            } else {
+                state.identityLabel(current) ?: "1"
+            },
             style = typography.numeric,
             color = colors.accent,
             maxLines = 1,
@@ -72,16 +79,23 @@ internal fun ThreadFloorRail(
             verticalArrangement = Arrangement.spacedBy(spacing.s1),
         ) {
             sampled.forEach { post ->
-                val floor = post.floor ?: return@forEach
+                val label = state.identityLabel(post) ?: return@forEach
                 val active = post.id == current.id
+                val floor = post.floor?.takeIf { it > 0 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 18.dp)
                         .clickable(role = Role.Button) {
-                            onEvent(ThreadEvent.JumpToFloor(floor.toString()))
+                            // A post with no ordinal floor is already loaded: reveal it instead
+                            // of sending its 8-digit id to a floor/page jump.
+                            if (floor != null) {
+                                onEvent(ThreadEvent.JumpToFloor(floor.toString()))
+                            } else {
+                                onEvent(ThreadEvent.RevealPost(post.id))
+                            }
                         }
-                        .semantics { contentDescription = "跳到 $floor 楼" },
+                        .semantics { contentDescription = "跳到 $label" },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -94,7 +108,11 @@ internal fun ThreadFloorRail(
             }
         }
         Text(
-            text = state.totalFloors?.toString().orEmpty(),
+            text = if (state.dialect.identity == ai.saniou.thread.feature.dialect.PostIdentity.ThreadNo) {
+                state.totalPages?.toString().orEmpty()
+            } else {
+                state.totalFloors?.toString().orEmpty()
+            },
             style = typography.micro,
             color = colors.inkMuted,
             maxLines = 1,

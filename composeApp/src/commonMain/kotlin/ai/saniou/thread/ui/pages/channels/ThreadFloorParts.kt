@@ -223,6 +223,8 @@ internal fun BlockedFloorRow(
     floor: Long?,
     reason: String,
     label: String = "已屏蔽",
+    /** Source-resolved identity (`#12` / `No.69920996`); wins over [floor]. */
+    reference: String? = null,
     onReveal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -236,9 +238,10 @@ internal fun BlockedFloorRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
-        if (floor != null) {
+        val chip = reference ?: floor?.takeIf { it > 0 }?.let { "#$it" }
+        if (chip != null) {
             BasicText(
-                text = "#$floor",
+                text = chip,
                 style = typography.meta.copy(color = colors.inkMuted, fontFeatureSettings = "tnum"),
                 modifier = Modifier.testTag(ThreadPostBlockedTag),
             )

@@ -65,7 +65,7 @@ class PagingFamilyTest {
         val nmbComments = PagingFamily.of("nmb", SourceType.NMB).profile(PagingSurfaces.COMMENTS)
         assertEquals(19, nmbComments.pageSize)
         assertTrue(nmbComments.supportsTotalItems)
-        assertFalse(nmbComments.supportsTotalPages)
+        assertTrue(nmbComments.supportsTotalPages)
     }
 
     @Test

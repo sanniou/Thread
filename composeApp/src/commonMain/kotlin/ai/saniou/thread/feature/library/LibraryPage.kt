@@ -295,8 +295,8 @@ private fun LibraryRow(
         avatarSource = item.source,
         badges = {
             ThreadBadge(text = item.type.label, tone = ThreadBadgeTone.Neutral)
-            if (item.floor != null) {
-                ThreadBadge(text = "#${item.floor} 楼", tone = ThreadBadgeTone.Neutral)
+            floorBadgeLabel(item.postLabel, item.floor)?.let { label ->
+                ThreadBadge(text = label, tone = ThreadBadgeTone.Neutral)
             }
             if (item.reminderDue) {
                 ThreadBadge(text = "提醒", tone = ThreadBadgeTone.Accent)

@@ -11,8 +11,10 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.feature.dialect.PostIdentity
 import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.feature.thread.ThreadEvent
+import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.feature.thread.ThreadState
 import ai.saniou.thread.feature.thread.ThreadJumpDialog
 import ai.saniou.thread.feature.thread.ThreadStore
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -52,6 +55,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -221,6 +227,20 @@ internal fun ReaderFloors(
                 .toSet()
         }
     }
+    // The reducer records the row a jump/reveal landed on; the list has to honour it.
+    // Without this a page jump replaced the rows while the viewport stayed on the old
+    // index, which read as "jumping to page 3 does nothing".
+    val scrollRequest = state.scrollRequest
+    LaunchedEffect(scrollRequest?.nonce) {
+        val target = scrollRequest ?: return@LaunchedEffect
+        val index = posts.indexOfFirst { it.id == target.postId }
+        if (index < 0) return@LaunchedEffect
+        if (motion.reducedMotion) {
+            listState.scrollToItem(index + 1)
+        } else {
+            listState.animateScrollToItem(index + 1)
+        }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -236,6 +256,10 @@ internal fun ReaderFloors(
                     post = post,
                     supportsLike = state.dialect.supportsLike,
                     likeLabel = state.dialect.likeLabel,
+                    // The gutter keeps `#<floor>` on floor sources (including the OP row in
+                    // previews) and the source's own `No.<id>` where there is no floor.
+                    identityLabel = post.postLabel
+                        ?: post.floor?.takeIf { it > 0 }?.let { "#$it" },
                     canReply = state.canCompose,
                     supportsPollVoting = state.dialect.supportsPollVoting,
                     supportsReport = state.dialect.supportsReport,
@@ -255,22 +279,22 @@ internal fun ReaderFloors(
             item(key = "reader-footer") { ReaderFooter(state = state, onEvent = onEvent) }
         }
         // Board keeps both, stacked at the right edge: the `12 / 38` capsule names the
-        // current floor, the rail below it shows where that floor sits. The capsule prints
-        // only server-declared totals.
+        // current floor (or page on a no-floor source), the rail below it shows where that
+        // position sits. Neither the capsule nor the rail derives a position from a post id.
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                // No fixed width: the capsule is wider than the 16dp rail, so the column
-                // takes the capsule's width and centres the rail under it. The list's own
-                // end padding is what keeps content clear of both.
+                // The rail gets a fixed width so a wider label can never shift the track
+                // sideways; the pill is capped to the same width below.
+                .width(CounterColumnWidth)
                 .padding(end = spacing.s12, top = spacing.s16, bottom = spacing.s24),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(spacing.s8),
         ) {
             FloorCounterPill(
-                current = posts.getOrNull(visiblePosts.minOrNull() ?: 0)?.floor,
-                total = state.totalFloors,
+                state = state,
+                currentPost = posts.getOrNull(visiblePosts.minOrNull() ?: 0),
                 modifier = Modifier.testTag(ThreadChannelsTestTags.FloorCounter),
             )
             if (posts.size > 1) {
@@ -295,27 +319,63 @@ internal fun ReaderFloors(
     }
 }
 
-/** `12 / 38`: current floor over the total the source declared, `12` alone when it did not. */
+/**
+ * Compact `12 / 38` current floor over its declared total, or `3/52` on a source whose
+ * replies have no floor (NMB). The pill slot is ~36dp wide, so no `页` suffix is drawn;
+ * [readerCounterDescription] carries the full wording for talkback/tooltip. The label
+ * never prints a post id as a number.
+ */
+private val CounterColumnWidth = 64.dp
+
+internal fun readerCounterLabel(state: ThreadState, currentPost: ThreadPost?): String? =
+    if (state.identity == PostIdentity.ThreadNo) {
+        val page = state.pageIndex ?: return null
+        state.totalPages?.takeIf { it > 0 }?.let { "$page/$it" } ?: "$page"
+    } else {
+        val floor = currentPost?.floor?.takeIf { it > 0 } ?: return null
+        state.totalFloors?.let { "$floor / $it" } ?: "$floor"
+    }
+
+/** Full spoken wording of [readerCounterLabel]; the pill prints the compact form. */
+internal fun readerCounterDescription(state: ThreadState, currentPost: ThreadPost?): String? =
+    if (state.identity == PostIdentity.ThreadNo) {
+        val page = state.pageIndex ?: return null
+        state.totalPages?.takeIf { it > 0 }?.let { "第 $page 页，共 $it 页" } ?: "第 $page 页"
+    } else {
+        val floor = currentPost?.floor?.takeIf { it > 0 } ?: return null
+        state.totalFloors?.let { "第 $floor 楼，共 $it 楼" } ?: "第 $floor 楼"
+    }
+
 @Composable
-private fun FloorCounterPill(current: Long?, total: Long?, modifier: Modifier = Modifier) {
-    if (current == null) return
+private fun FloorCounterPill(
+    state: ThreadState,
+    currentPost: ThreadPost?,
+    modifier: Modifier = Modifier,
+) {
+    val label = readerCounterLabel(state, currentPost) ?: return
+    val description = readerCounterDescription(state, currentPost) ?: label
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val radii = ThreadTheme.radius
-    val label = if (total != null) "$current / $total" else "$current"
     BasicText(
         text = label,
         style = typography.meta.copy(
             color = colors.inkSecondary,
             fontFeatureSettings = "tnum",
         ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
+            // The compact label fits the 36dp slot the fixed column leaves; the full
+            // wording (`第 3 页，共 52 页`) stays available as the tooltip/talkback label.
+            .semantics { contentDescription = description }
+            // A stable cap: a wider label must never widen the column and move the rail.
+            .widthIn(max = CounterColumnWidth)
             .clip(RoundedCornerShape(radii.full))
             .background(colors.surfaceRaised.copy(alpha = 0.92f))
             .border(1.dp, colors.hairline, RoundedCornerShape(radii.full))
-            .padding(horizontal = spacing.s12, vertical = spacing.s4),
-        maxLines = 1,
+            .padding(horizontal = spacing.s8, vertical = spacing.s4),
     )
 }
 

@@ -88,6 +88,79 @@ class ForumOfflineCacheTest {
     }
 
     @Test
+    fun cachedNmbRepliesNormalizeEveryStoredFloorToTheirPostReference() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        Database.Schema.synchronous().create(driver)
+        val database = createDatabase(driver)
+        val cache = SqlDelightSourceCache(database)
+        val author = Author("author", "Anonymous", sourceName = "NMB")
+        cache.saveTopic(
+            Topic(
+                id = "thread",
+                channelId = "4",
+                channelName = "综合",
+                title = "No.1001",
+                content = "body",
+                summary = null,
+                author = author,
+                createdAt = Instant.fromEpochMilliseconds(1),
+                commentCount = 2,
+                sourceId = "nmb",
+                sourceName = "NMB",
+                sourceUrl = "https://nmb.test/t/1001",
+            )
+        )
+
+        // The cache writer stores page rows as 1..n even though an NMB reply has no
+        // ordinal floor. The first row (stored floor 1) used to bypass normalization and
+        // render as an ordinary floor/OP; every cached NMB row must come back as No.<id>.
+        cache.saveComments(
+            comments = listOf(
+                Comment(
+                    id = "69920996",
+                    topicId = "thread",
+                    author = author,
+                    createdAt = Instant.fromEpochMilliseconds(2),
+                    title = null,
+                    content = "first",
+                    isAdmin = false,
+                    floor = 0,
+                    sourceId = "nmb",
+                ),
+                Comment(
+                    id = "69920997",
+                    topicId = "thread",
+                    author = author,
+                    createdAt = Instant.fromEpochMilliseconds(3),
+                    title = null,
+                    content = "second",
+                    isAdmin = false,
+                    floor = 0,
+                    sourceId = "nmb",
+                ),
+            ),
+            sourceId = "nmb",
+            topicId = "thread",
+            viewMode = "all",
+            page = 1,
+            receiveDate = 100,
+            startOrder = 0,
+        )
+
+        val storedFloor = database.commentQueries.getCommentById("nmb", "69920996")
+            .executeAsOne().floor
+        assertEquals(1L, storedFloor, "the cache writer still numbers page rows")
+        for (id in listOf("69920996", "69920997")) {
+            val restored = database.commentQueries.getCommentById("nmb", id)
+                .executeAsOne()
+                .toDomain(database.imageQueries, database.commentQueries)
+            assertEquals(0L, restored.floor, "page order is not an NMB floor")
+            assertEquals("No.$id", restored.postLabel)
+        }
+        driver.close()
+    }
+
+    @Test
     fun imageReplacementAndParentChildGraphSurviveDesktopRestart() = runBlocking {
         val file = Files.createTempFile("thread-forum-offline-", ".db")
         val url = "jdbc:sqlite:$file"

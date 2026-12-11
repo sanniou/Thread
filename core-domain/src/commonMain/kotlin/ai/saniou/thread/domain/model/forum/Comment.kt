@@ -13,7 +13,7 @@ import kotlin.time.Instant
  * @param content 内容
  * @param images 图片列表
  * @param isAdmin 是否管理员
- * @param floor 楼层号 (可选，部分源可能没有)
+ * @param floor 楼层号；`0` 表示该来源没有楼层（例如 NMB 的回复只有 post id）
  * @param replyToId 回复目标ID (可选，用于引用回复)
  */
 data class Comment(
@@ -74,4 +74,13 @@ data class Comment(
      * 页面据此画「悄悄话」标记，绝不把它当成“所有人可见”。
      */
     val isWhisper: Boolean = false,
+    /**
+     * The source's own display reference when [floor] is not an ordinal.
+     *
+     * NMB has no floor: a reply is addressed by its post id and the reference client
+     * prints `No.<id>`. Keeping that label here (instead of overloading [floor]) lets
+     * identity chips show the real reference while the rail, totals and jumps keep
+     * treating this post as “no ordinal floor”. Tieba leaves this null and uses `#<floor>`.
+     */
+    val postLabel: String? = null,
 )

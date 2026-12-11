@@ -69,6 +69,13 @@ data class LibraryItem(
     val postId: String? = null,
     /** Floor number when the writer knew it; the row can jump by number then. */
     val floor: Long? = null,
+    /**
+     * Source-supplied reference for a post whose source has no ordinal floor.
+     *
+     * NMB labels replies `No.<post id>`. It is an identity, not a number, so the row
+     * prints it instead of a fabricated `#0 楼`.
+     */
+    val postLabel: String? = null,
     /** User-given bookmark name; shown instead of the excerpt when present. */
     val name: String? = null,
     /** True when the local reminder time has passed. */
@@ -90,6 +97,17 @@ data class LibraryItem(
     /** Title the list shows: the user's name wins over the excerpt headline. */
     val displayTitle: String get() = name?.takeIf { it.isNotBlank() } ?: title
 }
+
+/**
+ * Copy for a saved floor badge/detail.
+ *
+ * A source that names posts without floors supplies its own `No.<id>`; otherwise a real
+ * floor reads `#N 楼`. A stored 0 is the mappers' "no floor" sentinel, so the phrase is
+ * omitted instead of printing `#0 楼`.
+ */
+internal fun floorBadgeLabel(postLabel: String?, floor: Long?): String? =
+    postLabel?.takeIf { it.isNotBlank() }
+        ?: floor?.takeIf { it > 0 }?.let { "#$it 楼" }
 
 /**
  * The reminder presets the edit sheet offers.

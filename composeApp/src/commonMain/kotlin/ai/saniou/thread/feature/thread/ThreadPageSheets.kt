@@ -95,8 +95,9 @@ internal fun ThreadDeleteDialog(
         },
     ) {
         Text(
-            text = post?.let { "${it.authorName} · ${it.floor?.toString()?.let { floor -> "#$floor" } ?: "回复"}" }
-                ?: "该回复",
+            text = post?.let {
+                "${it.authorName} · ${it.postLabel ?: "#${it.floor}"}"
+            } ?: "该回复",
             style = ThreadTheme.typography.uiBody,
             color = colors.inkSecondary,
             modifier = Modifier.padding(vertical = spacing.s3),
@@ -138,7 +139,7 @@ internal fun ThreadReportDialog(
     ThreadSheetScaffold(
         title = "举报",
         subtitle = post?.let {
-            it.authorName + " · " + (it.floor?.let { floor -> "#$floor" } ?: "回复")
+            it.authorName + " · " + (it.postLabel ?: "#${it.floor}")
         },
         onDismiss = onDismiss,
         actions = {

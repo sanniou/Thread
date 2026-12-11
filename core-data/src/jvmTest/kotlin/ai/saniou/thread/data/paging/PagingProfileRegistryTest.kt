@@ -130,15 +130,15 @@ class PagingProfileRegistryTest {
     }
 
     @Test
-    fun nmbCommentsDeclareExactPageJumpWithoutPageTotal() {
+    fun nmbCommentsDeclareExactPageJumpWithDerivedPageTotal() {
         val profile = PagingProfileRegistry.pagingProfile("nmb", "comments")
 
         assertEquals(PagingKind.NUMBERED, profile.kind)
         assertEquals(19, profile.pageSize)
         assertEquals(1, profile.pageBase)
-        // 串载荷带 `ReplyCount`（条数），但没有 total_page。
+        // 串载荷带 `ReplyCount`（条数）；固定 19 条/页，页数由 ceil(replyCount/19) 得到。
         assertTrue(profile.supportsTotalItems)
-        assertFalse(profile.supportsTotalPages)
+        assertTrue(profile.supportsTotalPages)
         assertEquals(
             JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT, requiresTotal = false),
             profile.jump,

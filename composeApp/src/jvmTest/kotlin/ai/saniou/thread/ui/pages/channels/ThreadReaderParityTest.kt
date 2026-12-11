@@ -5,6 +5,7 @@ import ai.saniou.coreui.design.primitives.ThreadImagePhase
 import ai.saniou.coreui.design.primitives.ThreadRemoteImageLoad
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.feature.preview.PreviewTiebaCapabilities
 import ai.saniou.thread.feature.preview.previewThreadState
 import ai.saniou.thread.feature.thread.PostMedia
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -28,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.test.Test
@@ -54,6 +58,44 @@ class ThreadReaderParityTest {
         }
         waitForIdle()
     }
+
+    @Test
+    fun theNmbPageCounterFitsItsSlotAndKeepsTheFullWording() =
+        runDesktopComposeUiTest(width = 1200, height = 900) {
+            val capabilities = SourceCapabilities(
+                commentPageSize = 19,
+                supportsPagination = true,
+                hasPageJump = true,
+            )
+            showReader(
+                state = previewThreadState(capabilities = capabilities).copy(
+                    pageIndex = 3,
+                    totalPages = 52,
+                ),
+            )
+
+            onNodeWithText("3/52").assertExists()
+            val counter = onNodeWithTag(ThreadChannelsTestTags.FloorCounter).fetchSemanticsNode()
+            assertEquals(
+                listOf("第 3 页，共 52 页"),
+                counter.config[SemanticsProperties.ContentDescription],
+            )
+            val layouts = mutableListOf<TextLayoutResult>()
+            counter.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            assertTrue(layouts.isNotEmpty(), "the counter exposes its text layout")
+            val text = layouts.first()
+            // 64dp column - 12dp end padding - 2 x 8dp pill padding = 36dp of text.
+            val textSlot = with(density) { 36.dp.toPx() }
+            assertTrue(
+                text.size.width <= textSlot,
+                "the compact counter (${text.size.width}px) must fit its ${textSlot}px slot",
+            )
+            assertEquals(1, text.lineCount, "the counter stays on one line")
+            assertTrue(
+                counter.size.width <= with(density) { 52.dp.toPx() },
+                "the pill must stay inside the rail column (${counter.size.width}px)",
+            )
+        }
 
     @Test
     fun wideReaderDropsTheToolbarAndPrintsTheTitleOnce() =
