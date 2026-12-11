@@ -10,6 +10,8 @@ import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostDraftKey
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
@@ -354,6 +356,18 @@ internal class WorkspaceThreadDependencies(    var page: (ThreadRequest) -> Resu
     val requests = mutableListOf<ThreadRequest>()
     val replies = mutableListOf<ReplyDraft>()
     val likes = mutableListOf<SetLike>()
+    /** Reference ids the reader asked the NMB endpoint to resolve. */
+    val referenceIds = mutableListOf<Long>()
+    var resolvesReferences = false
+    var reference: Result<Comment> =
+        Result.failure(UnsupportedOperationException("该来源没有引用接口"))
+
+    override fun resolvesReferences(sourceId: String): Boolean = resolvesReferences
+
+    override suspend fun resolveReference(sourceId: String, id: Long): Result<Comment> {
+        referenceIds += id
+        return reference
+    }
 
     override suspend fun loadThread(request: ThreadRequest): Result<ThreadPageData> {
         requests += request

@@ -69,6 +69,7 @@ object ThreadReducer {
         is ThreadEvent.JumpInputChanged,
         ThreadEvent.SubmitJump,
         is ThreadEvent.JumpToFloor,
+        is ThreadEvent.RevealPost,
         ThreadEvent.DismissJumpDialog -> ThreadReducerJump.reduce(state, event)
 
         is SetThreadViewFilter,

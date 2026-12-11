@@ -38,6 +38,7 @@ internal fun ReaderBody(
     onEvent: (ThreadEvent) -> Unit,
     modifier: Modifier = Modifier,
     onOpenProfile: ((String, String) -> Unit)? = null,
+    onOpenReference: ((Long) -> Unit)? = null,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         when {
@@ -86,7 +87,12 @@ internal fun ReaderBody(
                     .testTag(ThreadChannelsTestTags.ReaderEmpty),
             )
 
-            else -> ReaderFloors(state = state, onEvent = onEvent, onOpenProfile = onOpenProfile)
+            else -> ReaderFloors(
+                state = state,
+                onEvent = onEvent,
+                onOpenProfile = onOpenProfile,
+                onOpenReference = onOpenReference,
+            )
         }
     }
 }

@@ -85,6 +85,11 @@ internal fun PostFloor(
     canLoadNested: Boolean = false,
     /** Opens the real profile surface for an author id on the current source. */
     onOpenProfile: ((String) -> Unit)? = null,
+    /**
+     * In-body `>>No.N` references. The host resolves them through the source's reference
+     * endpoint; null keeps the references as prose (previews and tests).
+     */
+    onQuoteRef: ((Long) -> Unit)? = null,
     onEvent: (ThreadEvent) -> Unit,
 ) {
     val colors = ThreadTheme.colors
@@ -221,7 +226,7 @@ internal fun PostFloor(
                 )
 
                 // HTML/Markdown stays inline-formatted instead of leaking tags and `**`.
-                else -> ThreadRichBody(source = post.body)
+                else -> ThreadRichBody(source = post.body, onQuoteRef = onQuoteRef)
             }
             // Real payload blocks (quote / images / poll / attachments). A floor without any
             // draws nothing, which is why this is not gated on a "has media" flag.

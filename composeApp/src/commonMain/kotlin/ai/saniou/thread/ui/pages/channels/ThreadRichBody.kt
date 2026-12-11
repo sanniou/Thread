@@ -4,6 +4,7 @@ import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingBodyStyle
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.coreui.components.content.BodyMarkup
+import ai.saniou.coreui.components.content.withQuoteRefs
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 
 /**
  * 楼层正文：走真实的 BodyMarkup 解析（HTML/Markdown、粗斜体、代码、标题、引用），
@@ -20,15 +22,28 @@ import androidx.compose.ui.text.AnnotatedString
  * Discourse Markdown payload produce the same inline styles; only the type scale differs.
  * Spoiler bodies are not rendered here yet — the parser's summary projection is shown
  * instead of leaking `<details>` markup into the text.
+ *
+ * `>>No.N` references become chips when [onQuoteRef] is provided. NMB's number is a post
+ * id, so the click must resolve through the reference endpoint; a floor jump would ask the
+ * pager for page 65-million-something.
  */
 @Composable
 internal fun ThreadRichBody(
     source: String,
     modifier: Modifier = Modifier,
+    onQuoteRef: ((Long) -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
-    val annotated: AnnotatedString = remember(source) { BodyMarkup.parse(source) }
+    val accent = colors.accent
+    val annotated: AnnotatedString = remember(source, onQuoteRef, accent) {
+        val parsed = BodyMarkup.parse(source)
+        if (onQuoteRef == null) {
+            parsed
+        } else {
+            parsed.withQuoteRefs(style = SpanStyle(color = accent), onQuoteRef = onQuoteRef)
+        }
+    }
     // The measure and the leading are the persisted reader settings; both locals keep
     // their current defaults, so a preview without a shell still paints the authored column.
     BasicText(

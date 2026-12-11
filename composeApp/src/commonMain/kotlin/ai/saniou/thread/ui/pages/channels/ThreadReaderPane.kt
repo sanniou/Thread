@@ -18,6 +18,8 @@ import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.feature.thread.ThreadState
 import ai.saniou.thread.feature.thread.ThreadJumpDialog
 import ai.saniou.thread.feature.thread.ThreadStore
+import ai.saniou.thread.feature.thread.ShowNotice
+import ai.saniou.thread.feature.thread.openThreadReference
 import ai.saniou.thread.feature.threadInitialState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -112,12 +114,37 @@ fun ThreadReaderHost(
     DisposableEffect(store) { onDispose { store.stop() } }
     val state by store.state.collectAsState()
 
+    // In-body `>>No.N` chips resolve through the same reference path as the quote chip.
+    // NMB's number is a post id, so it must never reach the page validator.
+    val openReference: (Long) -> Unit = remember(dependencies, store, scope) {
+        { ref ->
+            val snapshot = store.state.value
+            val sourceId = snapshot.header?.sourceId.orEmpty()
+            when {
+                dependencies.resolvesReferences(sourceId) ->
+                    openThreadReference(
+                        dependencies = dependencies,
+                        state = { store.state.value },
+                        scope = scope,
+                        refId = ref,
+                        onEvent = store::dispatch,
+                    )
+
+                snapshot.identity == PostIdentity.ThreadNo ->
+                    store.dispatch(ShowNotice("引用不可用：该来源没有引用接口"))
+
+                else -> store.dispatch(ThreadEvent.JumpToFloor(ref.toString()))
+            }
+        }
+    }
+
     ThreadReaderPane(
         state = state,
         onEvent = store::dispatch,
         modifier = modifier,
         onBack = onBack,
         onOpenProfile = onOpenProfile,
+        onOpenReference = openReference,
         testTag = testTag,
         backContentDescription = backContentDescription,
     )
@@ -137,6 +164,8 @@ fun ThreadReaderPane(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onOpenProfile: ((String, String) -> Unit)? = null,
+    /** In-body `>>No.N` chips; null keeps them prose (screenshots, isolated previews). */
+    onOpenReference: ((Long) -> Unit)? = null,
     testTag: String = ThreadChannelsTestTags.Reader,
     backContentDescription: String = "返回主题列表",
 ) {
@@ -192,6 +221,7 @@ fun ThreadReaderPane(
                     state = current,
                     onEvent = onEvent,
                     onOpenProfile = onOpenProfile,
+                    onOpenReference = onOpenReference,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -213,6 +243,7 @@ internal fun ReaderFloors(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
     onOpenProfile: ((String, String) -> Unit)? = null,
+    onOpenReference: ((Long) -> Unit)? = null,
 ) {
     val spacing = ThreadTheme.spacing
     val motion = ThreadTheme.motion
@@ -272,6 +303,7 @@ internal fun ReaderFloors(
                             onOpenProfile?.invoke(sourceId, authorId)
                         }
                     },
+                    onQuoteRef = onOpenReference,
                     onEvent = onEvent,
                 )
                 // The board separates floors with whitespace, not rules.

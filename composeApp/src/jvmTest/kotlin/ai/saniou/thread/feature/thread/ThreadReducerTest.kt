@@ -133,6 +133,20 @@ class ThreadReducerTest {
     }
 
     @Test
+    fun aResolvedReferenceRevealsTheLoadedPostWithoutRequestingAPage() {
+        // A reference resolves to a post id, not a floor: the reducer must move the viewport
+        // to that row and never turn the id into a page request.
+        val state = threadState()
+        val target = state.posts[1]
+
+        val reduction = ThreadReducer.reduce(state, ThreadEvent.RevealPost(target.id))
+
+        assertEquals(target.id, reduction.state.scrollRequest?.postId)
+        assertTrue(reduction.effects.any { it is ThreadEffect.ScrollToPost })
+        assertTrue(reduction.effects.none { it is ThreadEffect.LoadPage })
+    }
+
+    @Test
     fun aPageJumpSourceAsksForAPageAndNeverSeedsTheFieldWithAReplyId() {
         // NMB: a reply is `No.<id>` and has no floor, so the jump dialog must ask for a page
         // and prefill the current one. Seeding it with a floor asked for page 65-million-something.

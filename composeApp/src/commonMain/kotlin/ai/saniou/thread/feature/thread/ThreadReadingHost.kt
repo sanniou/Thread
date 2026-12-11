@@ -5,6 +5,7 @@ import ai.saniou.coreui.components.primitives.ThreadButton
 import ai.saniou.coreui.components.primitives.ThreadButtonSize
 import ai.saniou.coreui.components.primitives.ThreadButtonVariant
 import ai.saniou.coreui.components.theme.ThreadTheme
+import ai.saniou.thread.feature.dialect.PostIdentity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -45,17 +46,30 @@ internal fun ThreadReadingHost(
     bodyScale: ThreadReadingTypeScale = ThreadReadingTypeScale(),
     content: @Composable () -> Unit,
 ) {
-    val actions = remember(reading.immersive, reading.tocFocus, state.header?.topicId, store, bodyScale) {
+    val actions = remember(
+        reading.immersive,
+        reading.tocFocus,
+        state.header?.topicId,
+        state.header?.sourceId,
+        state.identity,
+        store,
+        bodyScale,
+    ) {
         ThreadReadingActions(
             immersive = reading.immersive,
             quoteRefJump = { ref ->
                 val readingStore = store
-                if (readingStore != null &&
-                    readingStore.dependencies.resolvesReferences(state.header?.sourceId.orEmpty())
-                ) {
-                    readingStore.openQuoteReference(ref)
-                } else {
-                    onEvent(ThreadEvent.JumpToFloor(ref.toString()))
+                when {
+                    // The reference endpoint resolves NMB's post id to a real row. NMB has
+                    // no floor, so the page validator must never see this id.
+                    readingStore != null && readingStore.dependencies.resolvesReferences(
+                        state.header?.sourceId.orEmpty(),
+                    ) -> readingStore.openQuoteReference(ref)
+
+                    state.identity == PostIdentity.ThreadNo ->
+                        onEvent(ShowNotice("引用不可用：该来源没有引用接口"))
+
+                    else -> onEvent(ThreadEvent.JumpToFloor(ref.toString()))
                 }
             },
             openNestedSheet = { post -> store?.openNestedSheet(post) },
