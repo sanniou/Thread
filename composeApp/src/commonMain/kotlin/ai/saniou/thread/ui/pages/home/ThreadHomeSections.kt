@@ -14,6 +14,7 @@ import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.feature.format.relativeTimeLabel
 import ai.saniou.thread.feature.wiring.displayTitle
+import ai.saniou.thread.feature.wiring.listHeading
 import ai.saniou.thread.feature.wiring.sourceIdOrEmpty
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,12 +112,15 @@ private fun ContinueTile(
                 .padding(vertical = spacing.s4),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
-            BasicText(
-                text = item.homeTitle(capabilities),
-                style = typography.bodyStrong.copy(color = colors.ink),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val title = item.homeTitle(capabilities)
+            if (title.isNotBlank()) {
+                BasicText(
+                    text = title,
+                    style = typography.bodyStrong.copy(color = colors.ink),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             BasicText(
                 text = relativeTimeLabel(nowMs, item.accessTime.toEpochMilliseconds()),
                 style = typography.meta.copy(color = colors.inkMuted),
@@ -144,12 +148,15 @@ private fun ContinueTile(
                 if (phase == ThreadImagePhase.Failed) coverFailed = true
             },
         )
-        BasicText(
-            text = item.homeTitle(capabilities),
-            style = typography.bodyStrong.copy(color = colors.ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val title = item.homeTitle(capabilities)
+        if (title.isNotBlank()) {
+            BasicText(
+                text = title,
+                style = typography.bodyStrong.copy(color = colors.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         BasicText(
             text = relativeTimeLabel(nowMs, item.accessTime.toEpochMilliseconds()),
             style = typography.meta.copy(color = colors.inkMuted),
@@ -171,7 +178,14 @@ internal fun HistoryItem.coverUrl(): String? = when (this) {
 /** A one-line home title; replies fall back to their topic title. */
 internal fun HistoryItem.homeTitle(
     capabilities: SourceCapabilities = SourceCapabilities.Default,
-): String = displayTitle(capabilities).ifBlank { "（无标题）" }
+): String {
+    val body = when (this) {
+        is HistoryPost -> post.summary?.takeIf { it.isNotBlank() } ?: post.content
+        is HistoryReply -> excerpt
+        is HistoryArticle -> article.description
+    }
+    return listHeading(displayTitle(capabilities), body, capabilities)?.text.orEmpty()
+}
 
 /**
  * Right rail at ≥1180dp: real recommended topics, then 推荐关注 only when a source really
@@ -218,7 +232,7 @@ internal fun HomeRail(
                 val row = topics[index]
                 val topic = row.topic
                 ThreadRow(
-                    title = row.title.ifBlank { "（无标题）" },
+                    title = row.title,
                     meta = buildString {
                         // No portrait → the hash is the only place this row can name its author.
                         if (!row.showAuthorAvatar && row.authorName.isNotBlank()) {

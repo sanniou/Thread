@@ -54,6 +54,34 @@ internal fun ThreadJumpDialog(state: ThreadState, onEvent: (ThreadEvent) -> Unit
             )
         },
     ) {
+        if (pageTarget) {
+            val navigating = state.loadingPage != null
+            Row(
+                modifier = Modifier.padding(bottom = ThreadTheme.spacing.s3),
+                horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
+            ) {
+                ThreadButton(
+                    onClick = {
+                        onEvent(ThreadEvent.DismissJumpDialog)
+                        onEvent(ThreadEvent.LoadPreviousPage)
+                    },
+                    text = "上一页",
+                    variant = ThreadButtonVariant.Secondary,
+                    size = ThreadButtonSize.Compact,
+                    enabled = state.hasPrevious && !navigating,
+                )
+                ThreadButton(
+                    onClick = {
+                        onEvent(ThreadEvent.DismissJumpDialog)
+                        onEvent(ThreadEvent.LoadNextPage)
+                    },
+                    text = "下一页",
+                    variant = ThreadButtonVariant.Secondary,
+                    size = ThreadButtonSize.Compact,
+                    enabled = state.hasNext && !navigating,
+                )
+            }
+        }
         ThreadTextField(
             value = state.jumpInput,
             onValueChange = { onEvent(ThreadEvent.JumpInputChanged(it)) },

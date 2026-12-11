@@ -15,6 +15,8 @@ import ai.saniou.thread.feature.dialect.SourceIdentityTable
 import ai.saniou.thread.feature.format.relativeTimeLabel
 import ai.saniou.thread.feature.home.WorkbenchActivityItem
 import ai.saniou.thread.feature.home.WorkbenchContinueItem
+import ai.saniou.thread.domain.model.source.SourceType
+import ai.saniou.thread.feature.wiring.listHeading
 import ai.saniou.thread.feature.home.WorkbenchDiscoveryItem
 import ai.saniou.thread.feature.home.WorkbenchHomeFeed
 import ai.saniou.thread.feature.home.WorkbenchUnreadSourceItem
@@ -127,7 +129,11 @@ private fun HistoryItem.toContinueItem(nowMs: Long): WorkbenchContinueItem? {
     return when (this) {
         is HistoryPost -> WorkbenchContinueItem(
             id = post.id,
-            title = post.title?.ifBlank { "无标题帖子" } ?: "无标题帖子",
+            title = listHeading(
+                title = post.title,
+                body = post.summary?.takeIf { it.isNotBlank() } ?: post.content,
+                usesPlaceholderSentinels = post.sourceId == SourceType.NMB.value,
+            )?.text.orEmpty(),
             sourceId = post.sourceId,
             sourceName = post.sourceName.ifBlank { post.sourceId },
             source = SourceIdentityTable.accentFor(post.sourceId),

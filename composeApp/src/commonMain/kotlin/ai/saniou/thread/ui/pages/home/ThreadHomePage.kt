@@ -414,7 +414,7 @@ private fun HomeMainColumn(
                 val row = topics.topics[index]
                 val topic = row.topic
                 ThreadRow(
-                    title = row.title.ifBlank { "（无标题）" },
+                    title = row.title,
                     meta = buildString {
                         // No portrait → the hash is the only place this row can name its author.
                         if (!row.showAuthorAvatar && row.authorName.isNotBlank()) {

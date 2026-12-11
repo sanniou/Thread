@@ -7,6 +7,7 @@ import ai.saniou.coreui.components.primitives.ThreadBadgeTone
 import ai.saniou.coreui.components.primitives.ThreadImage
 import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel
+import ai.saniou.thread.feature.wiring.listHeading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -64,9 +65,10 @@ internal fun TopicRow(
     val meta = listOf(hit.sourceName, hit.authorName)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
+    val heading = listHeading(hit.title, hit.excerpt, hit.usesPlaceholderSentinels)
     Column(Modifier.fillMaxWidth()) {
         ThreadListRow(
-            title = hit.title.ifBlank { "（无标题）" },
+            title = heading?.text.orEmpty(),
             meta = meta,
             onClick = onClick,
             avatarName = hit.authorName.ifBlank { null },
@@ -102,11 +104,11 @@ internal fun TopicRow(
             },
             selected = selected,
             minHeight = if (ThreadTheme.window.isPhone) 72.dp else 76.dp,
-            contentDescription = "主题：${hit.title}，${hit.sourceName}",
+            contentDescription = "主题：${heading?.text.orEmpty()}，${hit.sourceName}",
         )
         SearchRowExtras(
-            snippet = hit.excerpt,
-            snippetMarkup = hit.excerptMarkup,
+            snippet = if (heading?.fromBody == true) null else hit.excerpt,
+            snippetMarkup = if (heading?.fromBody == true) null else hit.excerptMarkup,
             media = hit.media,
             highlightTerms = highlightTerms,
         )

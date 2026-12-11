@@ -10,7 +10,9 @@ import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.UserActionItem
 import ai.saniou.thread.feature.format.compactCountLabel
 import ai.saniou.thread.feature.format.relativeTimeLabel
+import ai.saniou.thread.feature.wiring.ListHeading
 import ai.saniou.thread.feature.wiring.displayTitle
+import ai.saniou.thread.feature.wiring.listHeading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -57,12 +59,14 @@ internal fun ProfileRow(
             .padding(horizontal = density.rowPaddingHorizontal, vertical = spacing.s12),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
-        BasicText(
-            text = title,
-            style = typography.bodyStrong.copy(color = colors.ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (title.isNotBlank()) {
+            BasicText(
+                text = title,
+                style = typography.bodyStrong.copy(color = colors.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (excerpt != null) {
             BasicText(
                 text = excerpt,
@@ -96,13 +100,22 @@ internal fun replyTitle(reply: Comment): String =
     if (reply.floor > 0) "回复 #${reply.floor}" else "（回复）"
 
 /**
- * A profile topic's title, with the payload's 无标题 sentinel treated as absent.
+ * A profile topic's title line.
  *
- * The page keeps its own honest （无标题） fallback for a title that is genuinely blank;
- * the sentinel is not a title the row may print.
+ * An NMB 无标题 sentinel prints one plain body line instead; when both title and body are
+ * blank the row omits the line. A genuinely blank non-sentinel title keeps （无标题）.
  */
+internal fun profileTopicHeading(
+    topic: Topic,
+    capabilities: SourceCapabilities,
+): ListHeading? = listHeading(
+    topic.title,
+    topic.summary?.takeIf { it.isNotBlank() } ?: topic.content,
+    capabilities,
+)
+
 internal fun profileTopicTitle(topic: Topic, capabilities: SourceCapabilities): String =
-    topic.title.displayTitle(capabilities).ifBlank { "（无标题）" }
+    profileTopicHeading(topic, capabilities)?.text.orEmpty()
 
 /**
  * A profile reply's title: a sentinel title falls through to the floor's own reference.

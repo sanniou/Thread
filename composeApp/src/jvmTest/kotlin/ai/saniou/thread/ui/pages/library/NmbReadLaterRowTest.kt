@@ -13,25 +13,50 @@ import kotlin.time.Instant
 @OptIn(ExperimentalTestApi::class)
 class NmbReadLaterRowTest {
 
+    private fun item(title: String, excerpt: String?) = ReadLaterItem(
+        id = "nmb.Topic.1001",
+        sourceId = "nmb",
+        sourceType = "Topic",
+        targetId = "1001",
+        title = title,
+        excerpt = excerpt,
+        createdAt = Instant.fromEpochMilliseconds(0),
+    )
+
     @Test
-    fun anNmbReadLaterRowHidesTheUntitledSentinel() = runDesktopComposeUiTest {
-        val item = ReadLaterItem(
-            id = "nmb.Topic.1001",
-            sourceId = "nmb",
-            sourceType = "Topic",
-            targetId = "1001",
-            title = "无标题",
-            createdAt = Instant.fromEpochMilliseconds(0),
-        )
+    fun aTitleLessNmbReadLaterRowShowsItsExcerpt() = runDesktopComposeUiTest {
         setContent {
             ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                ReadLaterLibraryRow(item = item, sourceLabel = { "A岛" }, nowMs = 0)
+                ReadLaterLibraryRow(
+                    item = item("无标题", "稍后读正文"),
+                    sourceLabel = { "A岛" },
+                    nowMs = 0,
+                )
+            }
+        }
+        waitForIdle()
+
+        onNodeWithText("稍后读正文").assertExists()
+        onNodeWithText("无标题").assertDoesNotExist()
+        onNodeWithText("（无标题）").assertDoesNotExist()
+        onNodeWithText("A岛").assertExists()
+    }
+
+    @Test
+    fun aTitleAndBodyLessNmbRowOmitsTheTitleLine() = runDesktopComposeUiTest {
+        setContent {
+            ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                ReadLaterLibraryRow(
+                    item = item("无标题", null),
+                    sourceLabel = { "A岛" },
+                    nowMs = 0,
+                )
             }
         }
         waitForIdle()
 
         onNodeWithText("无标题").assertDoesNotExist()
-        onNodeWithText("（无标题）").assertExists()
+        onNodeWithText("（无标题）").assertDoesNotExist()
         onNodeWithText("A岛").assertExists()
     }
 }

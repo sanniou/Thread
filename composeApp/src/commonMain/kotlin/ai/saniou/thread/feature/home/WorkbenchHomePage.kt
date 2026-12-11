@@ -390,14 +390,16 @@ private fun ContinueCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            text = item.title,
-            style = typography.rowTitle,
-            color = colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (item.title.isNotBlank()) {
+            Text(
+                text = item.title,
+                style = typography.rowTitle,
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
         ReadingProgress(progress = item.progress)
         Text(
             text = strings.continueReadingProgress((item.progress * 100).toInt()),

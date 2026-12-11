@@ -6,6 +6,7 @@ import ai.saniou.coreui.design.tokens.ThreadDensity
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.feature.feed.FeedItem
+import ai.saniou.thread.feature.wiring.listHeading
 import ai.saniou.thread.ui.pages.channels.UnreadDot
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -123,15 +124,17 @@ internal fun ThreadFeedRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
-            BasicText(
-                text = item.title.ifBlank { "（无标题）" },
-                style = typography.bodyStrong.copy(
-                    // Unread rows keep full ink; a read row steps down, the dot is the badge.
-                    color = if (item.unread) colors.ink else colors.inkSecondary,
-                ),
-                maxLines = if (density == ThreadDensity.Compact) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            listHeading(item.title, item.excerpt, item.usesPlaceholderSentinels)?.let { heading ->
+                BasicText(
+                    text = heading.text,
+                    style = typography.bodyStrong.copy(
+                        // Unread rows keep full ink; a read row steps down, the dot is the badge.
+                        color = if (item.unread) colors.ink else colors.inkSecondary,
+                    ),
+                    maxLines = if (density == ThreadDensity.Compact) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             val meta = feedRowMetaThread(item)
             if (meta.isNotBlank() || item.unread) {
                 Row(

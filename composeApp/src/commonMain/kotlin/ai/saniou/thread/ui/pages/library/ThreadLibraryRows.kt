@@ -15,7 +15,9 @@ import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.feature.format.relativeTimeLabel
+import ai.saniou.thread.feature.wiring.ListHeading
 import ai.saniou.thread.feature.wiring.displayTitle
+import ai.saniou.thread.feature.wiring.listHeading
 import ai.saniou.thread.feature.wiring.sourceIdOrEmpty
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,13 +70,9 @@ internal fun HistoryLibraryRow(
                 it.isNotBlank() && it != entry.article.feedSourceId
             }
         }
-    val excerpt = when (item) {
-        is HistoryPost -> item.post.summary?.plainExcerpt()?.takeIf { it.isNotBlank() }
-            ?: item.post.content.plainExcerpt()
-
-        is HistoryArticle -> item.article.description.plainExcerpt()
-        is HistoryReply -> item.excerpt.plainExcerpt()
-    }.takeIf { it.isNotBlank() }
+    val body = historyBody(item)
+    val excerpt = body.plainExcerpt().takeIf { it.isNotBlank() }
+    val heading = historyHeading(item, capabilities)
     val thumbnail = when (item) {
         is HistoryPost -> item.post.images.firstOrNull()?.let { image ->
             image.thumbnailUrl.takeIf { it.isNotBlank() } ?: image.originalUrl
@@ -97,9 +95,9 @@ internal fun HistoryLibraryRow(
         is HistoryArticle -> null
     }
     LibraryContentRow(
-        title = historyTitle(item, capabilities),
+        title = heading?.text.orEmpty(),
         sourceName = sourceName,
-        excerpt = excerpt,
+        excerpt = if (heading?.fromBody == true) null else excerpt,
         timeLabel = relativeTimeLabel(nowMs, item.accessTime.toEpochMilliseconds()),
         progressLabel = progress,
         thumbnailUrl = thumbnail,
@@ -118,14 +116,20 @@ internal fun ReadLaterLibraryRow(
     sourceLabel: (String) -> String?,
     nowMs: Long,
 ) {
-    val storedTitle = item.title.trim()
+    val heading = listHeading(
+        title = item.title,
+        body = item.excerpt,
+        usesPlaceholderSentinels = item.sourceId == SourceType.NMB.value,
+    )
     LibraryContentRow(
         // Rows saved before the projection fix can still carry NMB's 无标题 sentinel.
-        title = storedTitle.takeUnless {
-            item.sourceId == SourceType.NMB.value && it == "无标题"
-        }.orEmpty().ifBlank { "（无标题）" },
+        title = heading?.text.orEmpty(),
         sourceName = sourceLabel(item.sourceId),
-        excerpt = item.excerpt?.plainExcerpt()?.takeIf { it.isNotBlank() },
+        excerpt = if (heading?.fromBody == true) {
+            null
+        } else {
+            item.excerpt?.plainExcerpt()?.takeIf { it.isNotBlank() }
+        },
         timeLabel = relativeTimeLabel(nowMs, item.createdAt.toEpochMilliseconds()),
         progressLabel = null,
         thumbnailUrl = null,
@@ -278,12 +282,14 @@ private fun LibraryContentRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
-            BasicText(
-                text = title,
-                style = typography.listTitle.copy(color = colors.ink),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (title.isNotBlank()) {
+                BasicText(
+                    text = title,
+                    style = typography.listTitle.copy(color = colors.ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (sourceName != null) {
                 BasicText(
                     text = sourceName,
@@ -321,10 +327,23 @@ private fun LibraryContentRow(
     }
 }
 
-private fun historyTitle(item: HistoryItem, capabilities: SourceCapabilities): String = when (item) {
-    is HistoryPost -> item.displayTitle(capabilities).ifBlank { "（无标题）" }
-    is HistoryArticle -> item.displayTitle(capabilities).ifBlank { "（无标题）" }
-    is HistoryReply -> item.displayTitle(capabilities).ifBlank { "（回复）" }
+private fun historyBody(item: HistoryItem): String = when (item) {
+    is HistoryPost -> item.post.summary?.takeIf { it.isNotBlank() } ?: item.post.content
+    is HistoryArticle -> item.article.description
+    is HistoryReply -> item.excerpt
+}
+
+private fun historyHeading(
+    item: HistoryItem,
+    capabilities: SourceCapabilities,
+): ListHeading? {
+    val normalized = item.displayTitle(capabilities)
+    // Replies keep their own honest （回复） copy for a genuinely blank legacy title; an
+    // NMB sentinel is handled by listHeading, which prints the reply body instead.
+    if (item is HistoryReply && normalized.isBlank() && !capabilities.usesPlaceholderSentinels) {
+        return ListHeading("（回复）", fromBody = false)
+    }
+    return listHeading(normalized, historyBody(item), capabilities)
 }
 
 /** Markup payloads are reduced to one readable line, never rendered as tags. */

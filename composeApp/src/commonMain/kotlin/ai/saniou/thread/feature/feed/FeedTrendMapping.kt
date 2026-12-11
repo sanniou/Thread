@@ -59,6 +59,7 @@ internal fun TrendItem.toFeedItem(source: Source): FeedItem {
         channelName = channel.orEmpty(),
         title = title.displayTitle(source.capabilities),
         excerpt = contentPreview.orEmpty(),
+        usesPlaceholderSentinels = source.capabilities.usesPlaceholderSentinels,
         authorName = author.displayAuthorText(source.capabilities),
         // Trend payloads carry no portrait; the source's own declaration decides whether the
         // row may paint one at all (NMB has no avatar field).

@@ -122,16 +122,18 @@ fun ThreadRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
-            BasicText(
-                text = title,
-                style = when (variant) {
-                    ThreadRowVariant.Notification -> typography.body
-                    ThreadRowVariant.Setting -> typography.bodyStrong
-                    else -> typography.bodyStrong
-                }.copy(color = titleColor),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (title.isNotBlank()) {
+                BasicText(
+                    text = title,
+                    style = when (variant) {
+                        ThreadRowVariant.Notification -> typography.body
+                        ThreadRowVariant.Setting -> typography.bodyStrong
+                        else -> typography.bodyStrong
+                    }.copy(color = titleColor),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             val subline = description ?: meta
             if (subline != null) {
                 BasicText(

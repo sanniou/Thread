@@ -19,6 +19,7 @@ import ai.saniou.thread.feature.channels.ChannelState
 import ai.saniou.thread.feature.channels.ChannelTopic
 import ai.saniou.thread.feature.channels.ChannelSearchPhase
 import ai.saniou.thread.feature.channels.ChannelTopicsPhase
+import ai.saniou.thread.feature.wiring.listHeading
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -347,12 +348,14 @@ private fun TopicRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
-            BasicText(
-                text = feed.title.ifBlank { "（无标题）" },
-                style = typography.listTitle.copy(color = colors.ink),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            listHeading(feed.title, feed.excerpt, feed.usesPlaceholderSentinels)?.let { heading ->
+                BasicText(
+                    text = heading.text,
+                    style = typography.listTitle.copy(color = colors.ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (meta.isNotBlank()) {
                 BasicText(
                     text = meta,

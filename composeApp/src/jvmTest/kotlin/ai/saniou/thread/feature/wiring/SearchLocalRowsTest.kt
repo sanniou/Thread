@@ -48,6 +48,7 @@ class SearchLocalRowsTest {
         val row = hit("nmb", "A岛", "无标题", "无名氏").toLocalTopic(0, nmbCapabilities)
 
         assertEquals("", row.title, "无标题 is the payload's 'title was left blank' sentinel")
+        assertTrue(row.usesPlaceholderSentinels, "the row must show the snippet, not a placeholder")
         assertEquals("", row.authorName, "无名氏 is the payload's blank-name sentinel")
         assertFalse(row.showAuthorAvatar, "NMB sends no portrait, so no initials disc")
         assertTrue(row.isLocal)

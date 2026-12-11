@@ -232,6 +232,7 @@ class NmbRowIdentityMappingTest {
 
         assertEquals("1001", row.topicId)
         assertEquals("", row.feed.title)
+        assertTrue(row.feed.usesPlaceholderSentinels)
         assertEquals("po-hash", row.feed.authorName)
         assertFalse(row.feed.showAuthorAvatar)
         assertEquals("", row.feed.authorAvatarUrl)

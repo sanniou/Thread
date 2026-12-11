@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.flowOf
 
 /**
  * The 订阅 shelf row: an A岛 (NMB) feed topic names its author by hash, hides the 无名氏/无标题
- * sentinels and keeps the honest （无标题） fallback. Tieba keeps its display name and title.
+ * sentinels and shows the body when the title is absent. Tieba keeps its display name and title.
  *
  * The capabilities arrive through [ThreadLibraryDependencies.capabilitiesOf], the same
  * boundary every other stored/list row uses; the row never tests a source id.
@@ -85,7 +85,8 @@ class NmbSubscriptionRowPresentationTest {
             waitForIdle()
 
             onAllNodesWithText("po-hash", substring = true).onFirst().assertExists()
-            onNodeWithText("（无标题）").assertExists()
+            onNodeWithText("主楼正文").assertExists()
+            onAllNodesWithText("（无标题）").assertCountEquals(0)
             onAllNodesWithText("无名氏").assertCountEquals(0)
             onAllNodesWithText("无标题").assertCountEquals(0)
         }
@@ -126,7 +127,8 @@ class NmbSubscriptionRowPresentationTest {
             }
 
             onAllNodesWithText("po-hash", substring = true).onFirst().assertExists()
-            onNodeWithText("（无标题）").assertExists()
+            onNodeWithText("主楼正文").assertExists()
+            onAllNodesWithText("（无标题）").assertCountEquals(0)
             onAllNodesWithText("无名氏").assertCountEquals(0)
             onAllNodesWithText("无标题").assertCountEquals(0)
         }

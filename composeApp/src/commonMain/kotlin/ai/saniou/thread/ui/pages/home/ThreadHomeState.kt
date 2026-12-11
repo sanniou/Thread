@@ -4,7 +4,7 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.feature.wiring.displayAuthorName
-import ai.saniou.thread.feature.wiring.displayTitle
+import ai.saniou.thread.feature.wiring.listHeading
 
 /** Home's two topic reads: the aggregated feed, and the same feed through 热门. */
 internal enum class HomeTab(val id: String, val label: String) {
@@ -23,7 +23,12 @@ internal class HomeTopic(
     val topic: Topic,
     val capabilities: SourceCapabilities,
 ) {
-    val title: String get() = topic.title.displayTitle(capabilities)
+    val title: String
+        get() = listHeading(
+            topic.title,
+            topic.summary?.takeIf { it.isNotBlank() } ?: topic.content,
+            capabilities,
+        )?.text.orEmpty()
     val authorName: String get() = topic.author.displayAuthorName(capabilities)
     val authorAvatarUrl: String get() = topic.author.avatar.orEmpty()
     val showAuthorAvatar: Boolean get() = capabilities.supportsAuthorAvatars

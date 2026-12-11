@@ -31,7 +31,8 @@ internal fun Topic.toFeedItem(
     // A sentinel title is "the payload left it blank", not a title the row may print.
     title = (title ?: content.lineSequence().firstOrNull().orEmpty().take(80))
         .displayTitle(capabilities),
-    excerpt = summary ?: content.replace('\n', ' ').take(120),
+    excerpt = summary?.takeIf { it.isNotBlank() } ?: content.replace('\n', ' ').take(120),
+    usesPlaceholderSentinels = capabilities.usesPlaceholderSentinels,
     authorName = author.displayAuthorName(capabilities),
     // `Author.avatar` is the source's own portrait URL; a source that reports none keeps
     // the initials disc instead of a guessed path. `showAuthorAvatar` is the separate

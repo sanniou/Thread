@@ -154,6 +154,7 @@ internal class SearchResultMapper(
             sourceName = sourceName.ifBlank { fallbackSource.name },
             title = titleOf().displayTitle(fallbackSource.capabilities),
             excerpt = (summary?.takeIf { it.isNotBlank() } ?: content).plainExcerpt(),
+            usesPlaceholderSentinels = fallbackSource.capabilities.usesPlaceholderSentinels,
             authorName = author.displayAuthorName(fallbackSource.capabilities),
             showAuthorAvatar = fallbackSource.capabilities.supportsAuthorAvatars,
             replyCount = commentCount,

@@ -82,6 +82,8 @@ data class SearchTopic(
     val sourceName: String,
     val title: String,
     val excerpt: String,
+    /** The source writes 无标题 for a blank field; the row shows the body instead. */
+    val usesPlaceholderSentinels: Boolean = false,
     val authorName: String,
     /** False for sources that send no portrait (A岛/NMB); the row keeps the slot, not a disc. */
     val showAuthorAvatar: Boolean = true,

@@ -47,6 +47,13 @@ data class FeedItem(
     val channelName: String,
     val title: String,
     val excerpt: String = "",
+    /**
+     * The source writes 无标题 for a blank field.
+     *
+     * Rows can then use the body as the title line and omit the line entirely when the body
+     * is blank, instead of printing a （无标题） placeholder.
+     */
+    val usesPlaceholderSentinels: Boolean = false,
     val authorName: String = "",
     /**
      * The author's real avatar as the source reported it, or blank.

@@ -27,6 +27,7 @@ import ai.saniou.coreui.design.primitives.rememberThreadTextInputFocusTracker
 import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel
+import ai.saniou.thread.feature.wiring.listHeading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -696,13 +697,17 @@ internal fun ChannelTopicRow(
     val typography = ThreadTheme.typography
     val colors = ThreadTheme.colors
     val feed = topic.feed
-    // A title the payload left blank stays absent in the model; the row owns the honest
-    // fallback so a channel row never prints the 无标题 sentinel.
-    val title = feed.title.ifBlank { "（无标题）" }
-    val body = feed.excerpt.ifBlank {
-        listOf(feed.channelName)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
+    // A title the payload left blank stays absent in the model; an NMB row shows its body
+    // instead, and a blank body omits the title line rather than printing a placeholder.
+    val heading = listHeading(feed.title, feed.excerpt, feed.usesPlaceholderSentinels)
+    val body = if (heading?.fromBody == true) {
+        ""
+    } else {
+        feed.excerpt.ifBlank {
+            listOf(feed.channelName)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+        }
     }
     // The disc is not the name: every row names its author here, portrait or not.
     val meta = listOfNotNull(
@@ -711,7 +716,7 @@ internal fun ChannelTopicRow(
     ).joinToString(" · ")
 
     ThreadListRow(
-        title = title,
+        title = heading?.text.orEmpty(),
         meta = meta,
         onClick = onClick,
         modifier = Modifier.testTag("channel-topic-${feed.id}"),
@@ -748,7 +753,7 @@ internal fun ChannelTopicRow(
                 )
             }
         },
-        contentDescription = "主题：$title",
+        contentDescription = "主题：${heading?.text.orEmpty()}",
     )
 }
 

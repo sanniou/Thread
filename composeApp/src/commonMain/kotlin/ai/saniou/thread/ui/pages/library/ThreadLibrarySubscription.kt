@@ -11,7 +11,7 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.repository.SubscriptionRepository
 import ai.saniou.thread.feature.wiring.displayAuthorName
-import ai.saniou.thread.feature.wiring.displayTitle
+import ai.saniou.thread.feature.wiring.listHeading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -182,9 +182,9 @@ internal fun SubscriptionLibrarySection(
  * One subscription feed row: the topic's own title, then author · board · replies.
  *
  * [capabilities] is the source's declaration, not a string test: A岛's author identity is the
- * hash, and its 无名氏/无标题 payload sentinels map to absent, leaving the honest （无标题）
- * fallback rather than printing a placeholder as content. No portrait is painted because the
- * source sends none; the row has no avatar slot to reserve.
+ * hash, and its 无名氏/无标题 payload sentinels map to absent, so a title-less topic shows one
+ * plain body line (or no title line when the body is blank). No portrait is painted because
+ * the source sends none; the row has no avatar slot to reserve.
  */
 @Composable
 internal fun SubscriptionTopicRow(
@@ -206,11 +206,17 @@ internal fun SubscriptionTopicRow(
             .testTag("library-subscription-row-${topic.id}"),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
-        BasicText(
-            text = topic.title.displayTitle(capabilities).ifBlank { "（无标题）" },
-            style = typography.listTitle.copy(color = colors.ink),
-            maxLines = 2,
-        )
+        listHeading(
+            topic.title,
+            topic.summary?.takeIf { it.isNotBlank() } ?: topic.content,
+            capabilities,
+        )?.let { heading ->
+            BasicText(
+                text = heading.text,
+                style = typography.listTitle.copy(color = colors.ink),
+                maxLines = 2,
+            )
+        }
         BasicText(
             text = buildList {
                 if (author.isNotBlank()) add(author)

@@ -99,12 +99,14 @@ class NmbListRowsPresentationTest {
         sourceUrl = "https://tieba.baidu.com/p/2002",
     )
 
-    private fun homeDependencies(capabilities: SourceCapabilities = nmbCapabilities) =
-        ThreadHomeDependencies(
+    private fun homeDependencies(
+        capabilities: SourceCapabilities = nmbCapabilities,
+        topic: Topic = nmbTopic(),
+    ) = ThreadHomeDependencies(
             historyRepository = ParityHistoryRepository(emptyList()),
             inboxRepository = WorkspaceInboxRepository(),
             sourceRepository = ParitySourceRepository(
-                recommendedTopics = listOf(nmbTopic()),
+                recommendedTopics = listOf(topic),
                 defaultHasMore = false,
             ),
             capabilitiesOf = { capabilities },
@@ -130,10 +132,29 @@ class NmbListRowsPresentationTest {
 
         // The row meta names the author because the portrait slot is empty.
         onAllNodesWithText("po-hash", substring = true).onFirst().assertExists()
-        // The sentinel is absent; the board's own honest fallback stays.
-        onAllNodesWithText("（无标题）").onFirst().assertExists()
+        // A title-less NMB topic lists its body instead of a placeholder.
+        onAllNodesWithText("主楼正文").onFirst().assertExists()
         assertNoSentinelsAndNoDisc()
     }
+
+    @Test
+    fun homeTitleAndBodyLessNmbRowOmitsTheTitleLine() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadHomePage(
+                        dependencies = homeDependencies(
+                            topic = nmbTopic().copy(content = "", summary = ""),
+                        ),
+                    )
+                }
+            }
+            waitForIdle()
+
+            onAllNodesWithText("（无标题）").assertCountEquals(0)
+            onAllNodesWithText("无标题").assertCountEquals(0)
+            onAllNodesWithText("").assertCountEquals(0)
+        }
 
     @Test
     fun homeKeepsTiebaNamesAndAvatars() = runDesktopComposeUiTest(width = 1440, height = 900) {
@@ -176,9 +197,53 @@ class NmbListRowsPresentationTest {
         waitForIdle()
 
         onAllNodesWithText("po-hash", substring = true).onFirst().assertExists()
-        onAllNodesWithText("（无标题）").onFirst().assertExists()
+        onAllNodesWithText("主楼正文").onFirst().assertExists()
         assertNoSentinelsAndNoDisc()
     }
+
+    @Test
+    fun aTitleLessNmbFeedRowUsesOnePlainBodyLineAndNoPlaceholder() =
+        runDesktopComposeUiTest(width = 960, height = 640) {
+            val topic = nmbTopic().copy(
+                content = "第一行\n第二行 **粗体**",
+                summary = null,
+            )
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadFeedRow(
+                        item = topic.toFeedItem(nowMs = 0, capabilities = nmbCapabilities),
+                        selected = false,
+                        focused = false,
+                        onClick = {},
+                    )
+                }
+            }
+            waitForIdle()
+
+            onNodeWithText("第一行 第二行 粗体").assertExists()
+            onAllNodesWithText("（无标题）").assertCountEquals(0)
+            onAllNodesWithText("无标题").assertCountEquals(0)
+        }
+
+    @Test
+    fun aTitleAndBodyLessNmbFeedRowOmitsTheTitleLine() =
+        runDesktopComposeUiTest(width = 960, height = 640) {
+            val topic = nmbTopic().copy(content = "", summary = null)
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadFeedRow(
+                        item = topic.toFeedItem(nowMs = 0, capabilities = nmbCapabilities),
+                        selected = false,
+                        focused = false,
+                        onClick = {},
+                    )
+                }
+            }
+            waitForIdle()
+
+            onAllNodesWithText("（无标题）").assertCountEquals(0)
+            onAllNodesWithText("无标题").assertCountEquals(0)
+        }
 
     @Test
     fun channelRowNamesTheHashAndKeepsTheSlot() = runDesktopComposeUiTest(width = 960, height = 640) {
@@ -194,7 +259,7 @@ class NmbListRowsPresentationTest {
         waitForIdle()
 
         onAllNodesWithText("po-hash", substring = true).onFirst().assertExists()
-        onAllNodesWithText("（无标题）").onFirst().assertExists()
+        onAllNodesWithText("主楼正文").onFirst().assertExists()
         assertNoSentinelsAndNoDisc()
     }
 
@@ -240,8 +305,8 @@ class NmbListRowsPresentationTest {
             }
             waitForIdle()
 
-            // The stored title's 无标题 sentinel is normalised away; the tile keeps the fallback.
-            onNodeWithText("（无标题）").assertExists()
+            // The stored title's 无标题 sentinel is normalised away; the tile shows the body.
+            onNodeWithText("主楼正文").assertExists()
             onAllNodesWithText("无标题").assertCountEquals(0)
             onAllNodesWithText("无名氏").assertCountEquals(0)
         }
@@ -304,7 +369,7 @@ class NmbListRowsPresentationTest {
         waitForIdle()
 
         onAllNodesWithText("po-hash", substring = true).onFirst().assertExists()
-        onAllNodesWithText("（无标题）").onFirst().assertExists()
+        onAllNodesWithText("主楼正文").onFirst().assertExists()
         assertNoSentinelsAndNoDisc()
     }
 
@@ -341,7 +406,8 @@ class NmbListRowsPresentationTest {
             }
             waitForIdle()
 
-            onNodeWithText("（无标题）").assertExists()
+            onNodeWithText("主楼正文").assertExists()
+            onAllNodesWithText("（无标题）").assertCountEquals(0)
             onAllNodesWithText("无标题").assertCountEquals(0)
             onAllNodesWithText("无名氏").assertCountEquals(0)
         }

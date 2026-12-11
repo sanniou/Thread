@@ -30,7 +30,7 @@ import kotlinx.coroutines.test.runTest
 
 /**
  * Profile list rows: an A岛 (NMB) topic/reply must not print the payload's 无名氏/无标题
- * sentinels, and keeps its honest （无标题）/（回复） fallback. Tieba keeps its real title and
+ * sentinels, and shows the body for a title-less topic. Tieba keeps its real title and
  * floor reference.
  *
  * The rows read the source's own [SourceCapabilities] from the loader boundary, never a
@@ -142,7 +142,7 @@ class NmbProfileRowsPresentationTest {
     }
 
     @Test
-    fun nmbProfileTopicsHideTheSentinelsAndKeepTheHonestFallback() =
+    fun nmbProfileTopicsShowTheBodyInsteadOfATitlePlaceholder() =
         runDesktopComposeUiTest(width = 1000, height = 800) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
@@ -151,7 +151,8 @@ class NmbProfileRowsPresentationTest {
             }
             waitForIdle()
 
-            onNodeWithText("（无标题）").assertExists()
+            onNodeWithText("主楼正文").assertExists()
+            onAllNodesWithText("（无标题）").assertCountEquals(0)
             onAllNodesWithText("无标题").assertCountEquals(0)
             onAllNodesWithText("无名氏").assertCountEquals(0)
         }

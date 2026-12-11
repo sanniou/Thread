@@ -137,7 +137,9 @@ internal fun HomeHero(
             )
             if (shown != null) {
                 BasicText(
-                    text = "推荐 · ${shown.title.ifBlank { "（无标题）" }}",
+                    // A title-less NMB topic has no label to append; the hero still names
+                    // the section instead of printing an empty separator or a placeholder.
+                    text = shown.title.takeIf { it.isNotBlank() }?.let { "推荐 · $it" } ?: "推荐",
                     style = typography.meta.copy(color = colors.inkMuted),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

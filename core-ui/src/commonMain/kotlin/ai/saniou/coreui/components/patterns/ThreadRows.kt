@@ -270,7 +270,7 @@ fun ThreadListRow(
                 }
                 if (titleContent != null) {
                     Box(modifier = Modifier.weight(1f)) { titleContent() }
-                } else {
+                } else if (title.isNotBlank()) {
                     Text(
                         text = title,
                         style = typography.rowTitle,

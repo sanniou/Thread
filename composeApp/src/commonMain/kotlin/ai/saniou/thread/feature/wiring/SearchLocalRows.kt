@@ -30,6 +30,7 @@ internal fun GlobalSearchResult.toLocalTopic(
     sourceName = sourceName,
     title = title.displayTitle(capabilities),
     excerpt = snippet,
+    usesPlaceholderSentinels = capabilities.usesPlaceholderSentinels,
     authorName = author.displayAuthorText(capabilities),
     showAuthorAvatar = capabilities.supportsAuthorAvatars,
     replyCount = 0,

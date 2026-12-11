@@ -303,11 +303,16 @@ private fun ProfileTabContent(
                     dependencies.topics,
                     key = { "${it.sourceId}:${it.id}" },
                 ) { topic ->
+                    val heading = profileTopicHeading(topic, dependencies.capabilities)
                     ProfileRow(
-                        title = profileTopicTitle(topic, dependencies.capabilities),
-                        excerpt = topic.summary?.plainExcerpt().orEmpty()
-                            .ifBlank { topic.content.plainExcerpt() }
-                            .takeIf { it.isNotBlank() },
+                        title = heading?.text.orEmpty(),
+                        excerpt = if (heading?.fromBody == true) {
+                            null
+                        } else {
+                            topic.summary?.plainExcerpt().orEmpty()
+                                .ifBlank { topic.content.plainExcerpt() }
+                                .takeIf { it.isNotBlank() }
+                        },
                         meta = topicMeta(topic, dependencies.sourceName, nowMs),
                         onClick = { dependencies.onOpenTopic(topic) },
                     )

@@ -152,6 +152,7 @@ class ThreadReaderInteractionsTest {
         count: Int,
         next: PageToken?,
         pageIndex: Int,
+        totalPages: Int = 2,
     ) = ThreadPageData(
         header = ThreadHeader(
             topicId = "t1",
@@ -178,7 +179,7 @@ class ThreadReaderInteractionsTest {
         },
         nextToken = next,
         totalItems = 80,
-        totalPages = 2,
+        totalPages = totalPages,
         pageIndex = pageIndex,
         hasNext = next != null,
     )
@@ -213,6 +214,7 @@ class ThreadReaderInteractionsTest {
             waitUntil(timeoutMillis = 5_000) { threads.requests.size >= 2 }
             waitForIdle()
             assertEquals(2, threads.requests.size)
+            assertEquals("2", threads.requests[1].token?.value)
 
             // The next page is the end: scrolling its footer must not request page 3.
             onNodeWithTag(ThreadChannelsTestTags.ReaderFloors).performScrollToIndex(81)
@@ -221,21 +223,14 @@ class ThreadReaderInteractionsTest {
         }
 
     @Test
-    fun aJumpedPageOffersPreviousAndLoadsTheTokenItReturned() =
+    fun aJumpedPageKeepsPreviousInTheJumpDialogNotTheBottomFooter() =
         runDesktopComposeUiTest(width = 1440, height = 900) {
-            val third = page(jump = true).copy(
-                hasNext = true,
-                nextToken = PageToken("4"),
+            val third = longPage(2, 60, PageToken("4"), pageIndex = 3, totalPages = 4).copy(
                 hasPrevious = true,
                 previousToken = PageToken("2"),
+                jumpCapability = JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT),
             )
-            val second = page(jump = true).copy(
-                pageIndex = 2,
-                hasNext = true,
-                nextToken = PageToken("3"),
-                hasPrevious = false,
-                previousToken = null,
-            )
+            val second = longPage(62, 20, null, pageIndex = 2, totalPages = 4)
             val threads = WorkspaceThreadDependencies(
                 page = { request ->
                     Result.success(if (request.token == null) third else second)
@@ -256,14 +251,86 @@ class ThreadReaderInteractionsTest {
             }
             waitForIdle()
 
+            // Previous is a page-counter action: open the jump sheet from 3/4.
+            onNodeWithTag(ThreadChannelsTestTags.FloorCounter).performClick()
+            waitForIdle()
             onNodeWithText("上一页").assertExists()
             onNodeWithText("上一页").performClick()
             waitUntil(timeoutMillis = 5_000) { threads.requests.size >= 2 }
             waitForIdle()
 
             assertEquals("2", threads.requests.last().token?.value)
-            // Page 2 is the first page: the previous action is gone, not dead.
+            // The sheet closed and the bottom still has no previous action.
             onNodeWithText("上一页").assertDoesNotExist()
+        }
+
+    @Test
+    fun theEndFooterHasNoPreviousAction() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val last = page(jump = true).copy(
+                hasNext = false,
+                nextToken = null,
+                hasPrevious = true,
+                previousToken = PageToken("2"),
+            )
+            val threads = WorkspaceThreadDependencies(page = { Result.success(last) })
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadReaderHost(
+                        topicId = "t1",
+                        sourceId = "nmb",
+                        sourceName = "A岛",
+                        accent = ThreadSource.Nmbxd,
+                        capabilities = capabilities(),
+                        channelName = "综合版",
+                        dependencies = threads,
+                    )
+                }
+            }
+            waitForIdle()
+
+            onNodeWithText("已经到底了").assertExists()
+            onNodeWithText("上一页").assertDoesNotExist()
+        }
+
+    @Test
+    fun scrollingAJumpedPageThreeLoadsPageFourNotPageTwo() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val third = longPage(2, 60, PageToken("4"), pageIndex = 3, totalPages = 4).copy(
+                hasPrevious = true,
+                previousToken = PageToken("2"),
+                jumpCapability = JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT),
+            )
+            val fourth = longPage(62, 20, null, pageIndex = 4, totalPages = 4).copy(
+                hasPrevious = true,
+                previousToken = PageToken("3"),
+            )
+            val threads = WorkspaceThreadDependencies(
+                page = { request ->
+                    Result.success(if (request.token == null) third else fourth)
+                },
+            )
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadReaderHost(
+                        topicId = "t1",
+                        sourceId = "nmb",
+                        sourceName = "A岛",
+                        accent = ThreadSource.Nmbxd,
+                        capabilities = capabilities(),
+                        channelName = "综合版",
+                        dependencies = threads,
+                    )
+                }
+            }
+            waitForIdle()
+
+            onNodeWithTag(ThreadChannelsTestTags.ReaderFloors).performScrollToIndex(61)
+            waitUntil(timeoutMillis = 5_000) { threads.requests.size >= 2 }
+            waitForIdle()
+
+            assertEquals("4", threads.requests.last().token?.value)
+            assertTrue(threads.requests.none { it.token?.value == "2" })
         }
 
     @Test

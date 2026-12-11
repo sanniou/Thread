@@ -23,6 +23,7 @@ import ai.saniou.thread.feature.format.compactCountLabel
 import ai.saniou.thread.feature.format.relativeTimeLabel
 import ai.saniou.thread.feature.wiring.displayAuthorName
 import ai.saniou.thread.feature.wiring.displayTitle
+import ai.saniou.thread.feature.wiring.listHeading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -144,12 +145,14 @@ internal fun SearchResultRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
-            BasicText(
-                text = row.title,
-                style = typography.bodyStrong.copy(color = colors.ink),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (row.title.isNotBlank()) {
+                BasicText(
+                    text = row.title,
+                    style = typography.bodyStrong.copy(color = colors.ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (row.excerpt.isNotBlank()) {
                 BasicText(
                     text = row.excerpt,
@@ -340,27 +343,35 @@ private fun topicRow(
     topic: Topic,
     nowMs: Long,
     capabilities: SourceCapabilities,
-) = SearchRow(
-    kind = SearchKind.Topic,
-    sourceId = sourceId,
-    key = "$sourceId:topic:${topic.id}",
-    title = topic.title.displayTitle(capabilities).ifBlank { "（无标题）" },
-    excerpt = topic.summary?.plainExcerpt().orEmpty().ifBlank { topic.content.plainExcerpt() },
-    meta = metaLine(
-        // A row with no portrait has no other place to name its author.
-        topic.author.displayAuthorName(capabilities)
-            .takeIf { !capabilities.supportsAuthorAvatars },
-        sourceName,
-        if (topic.commentCountKnown) "${compactCountLabel(topic.commentCount)} 回复" else null,
-        // 点赞数只在来源真的带了 agreeCount 时才出现；null 不是 0。
-        topic.agreeCount?.takeIf { it > 0 }?.let { "${compactCountLabel(it)} 赞" },
-        relativeTimeLabel(nowMs, topic.createdAt.toEpochMilliseconds()),
-    ),
-    avatarName = topic.author.displayAuthorName(capabilities),
-    avatarUrl = topic.author.avatar,
-    showAuthorAvatar = capabilities.supportsAuthorAvatars,
-    topic = topic,
-)
+): SearchRow {
+    val body = topic.summary?.takeIf { it.isNotBlank() } ?: topic.content
+    val heading = listHeading(topic.title, body, capabilities)
+    return SearchRow(
+        kind = SearchKind.Topic,
+        sourceId = sourceId,
+        key = "$sourceId:topic:${topic.id}",
+        title = heading?.text.orEmpty(),
+        excerpt = if (heading?.fromBody == true) {
+            ""
+        } else {
+            topic.summary?.plainExcerpt().orEmpty().ifBlank { topic.content.plainExcerpt() }
+        },
+        meta = metaLine(
+            // A row with no portrait has no other place to name its author.
+            topic.author.displayAuthorName(capabilities)
+                .takeIf { !capabilities.supportsAuthorAvatars },
+            sourceName,
+            if (topic.commentCountKnown) "${compactCountLabel(topic.commentCount)} 回复" else null,
+            // 点赞数只在来源真的带了 agreeCount 时才出现；null 不是 0。
+            topic.agreeCount?.takeIf { it > 0 }?.let { "${compactCountLabel(it)} 赞" },
+            relativeTimeLabel(nowMs, topic.createdAt.toEpochMilliseconds()),
+        ),
+        avatarName = topic.author.displayAuthorName(capabilities),
+        avatarUrl = topic.author.avatar,
+        showAuthorAvatar = capabilities.supportsAuthorAvatars,
+        topic = topic,
+    )
+}
 
 private fun commentRow(
     sourceId: String,

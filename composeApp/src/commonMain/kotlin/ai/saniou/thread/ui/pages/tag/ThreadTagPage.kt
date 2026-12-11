@@ -20,6 +20,7 @@ import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
 import ai.saniou.thread.feature.feed.FeedDependencies
 import ai.saniou.thread.feature.feed.FeedItem
+import ai.saniou.thread.feature.wiring.listHeading
 import ai.saniou.thread.feature.feed.ThreadTagTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -237,7 +238,11 @@ fun ThreadTagPage(
         ) {
             items(items, key = { it.id }) { item ->
                 ThreadListRow(
-                    title = item.title.ifBlank { "（无标题）" },
+                    title = listHeading(
+                        item.title,
+                        item.excerpt,
+                        item.usesPlaceholderSentinels,
+                    )?.text.orEmpty(),
                     meta = item.metaLine(),
                     onClick = { onOpenTopic(item.sourceId, item) },
                     unread = item.unread,
