@@ -31,6 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -142,6 +143,10 @@ class NmbPagingAdapterTest {
                 // 序号：floor 保持 0（“没有楼层”），post id 走独立的展示引用字段。
                 assertEquals((1L..19L).map { 0L }, page.items.map { it.floor })
                 assertEquals((1L..19L).map { "No.$it" }, page.items.map { it.postLabel })
+                val request = contract.harness.requests.single()
+                assertEquals("/po", request.path)
+                assertEquals("1001", request.queryParameters()["id"]?.single())
+                assertEquals("1", request.queryParameters()["page"]?.single())
             }
         }
     }
@@ -180,6 +185,10 @@ class NmbPagingAdapterTest {
                 // 25 条回复 / 每页 19 条 = 2 页；这是由 replyCount/19 得到的真实页数。
                 assertEquals(2L, first.totalPages, "25 条回复 = 2 页")
                 assertTrue(first.hasMore, "25 条回复 / 每页 19 条 = 2 页")
+                val firstRequest = contract.harness.requests.first()
+                assertEquals("/thread", firstRequest.path)
+                assertEquals("1001", firstRequest.queryParameters()["id"]?.single())
+                assertEquals("1", firstRequest.queryParameters()["page"]?.single())
 
                 val second = source.getTopicCommentsPage(
                     threadId = "1001",
@@ -444,6 +453,53 @@ class NmbPagingAdapterTest {
                     assertEquals(4L, page.totalPages)
                     assertEquals((39L..57L).map { 0L }, page.items.map { it.floor })
                     assertEquals((39L..57L).map { "No.$it" }, page.items.map { it.postLabel })
+                    // Page 3 of 4 has both neighbours: the footer must offer 上一页, not
+                    // claim the end just because the jump replaced the previous append state.
+                    assertTrue(page.hasMore)
+                    assertNotNull(page.next)
+                    assertNotNull(page.previous)
+                    Unit
+                }
+        }
+    }
+
+    @Test
+    fun thePreviousPageTokenFromAPageJumpLoadsPageTwo() = runBlocking {
+        TestDb().use { db ->
+            ktorfitContract(
+                json("/thread", thread(replyCount = 60, replies = 39..57)),
+                json("/thread", thread(replyCount = 60, replies = 20..38)),
+            ).use { contract ->
+                    val source = contract.source(db)
+                    val jumped = source.jump(
+                        threadId = "1001",
+                        request = JumpRequest(JumpTarget.PAGE, 3),
+                    ).getOrThrow()
+                    val previous = requireNotNull(jumped.previous)
+
+                    val second = source.getTopicCommentsPage(
+                        threadId = "1001",
+                        isPoOnly = false,
+                        isReverse = false,
+                        request = PageRequest(
+                            anchor = PageAnchor.Before(previous),
+                            limit = 19,
+                            // The production page-slice fingerprint; the jump's token uses
+                            // the same query so a previous-page request cannot be stale.
+                            queryFingerprint = ai.saniou.thread.domain.paging.pagingQueryFingerprint(
+                                "thread" to "1001",
+                                "po" to false,
+                                "reverse" to false,
+                            ),
+                        ),
+                    ).getOrThrow()
+
+                    assertEquals(2, second.pageIndex)
+                    assertEquals(
+                        "2",
+                        contract.harness.requests.last().queryParameters()["page"]?.single(),
+                    )
+                    assertTrue(second.hasMore)
                 }
         }
     }

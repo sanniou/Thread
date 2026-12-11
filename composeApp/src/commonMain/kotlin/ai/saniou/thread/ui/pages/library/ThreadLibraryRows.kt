@@ -13,6 +13,7 @@ import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
+import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.feature.format.relativeTimeLabel
 import ai.saniou.thread.feature.wiring.displayTitle
 import ai.saniou.thread.feature.wiring.sourceIdOrEmpty
@@ -117,8 +118,12 @@ internal fun ReadLaterLibraryRow(
     sourceLabel: (String) -> String?,
     nowMs: Long,
 ) {
+    val storedTitle = item.title.trim()
     LibraryContentRow(
-        title = item.title,
+        // Rows saved before the projection fix can still carry NMB's 无标题 sentinel.
+        title = storedTitle.takeUnless {
+            item.sourceId == SourceType.NMB.value && it == "无标题"
+        }.orEmpty().ifBlank { "（无标题）" },
         sourceName = sourceLabel(item.sourceId),
         excerpt = item.excerpt?.plainExcerpt()?.takeIf { it.isNotBlank() },
         timeLabel = relativeTimeLabel(nowMs, item.createdAt.toEpochMilliseconds()),

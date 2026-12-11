@@ -5,6 +5,8 @@ import ai.saniou.thread.domain.model.TrendParams
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.feature.wiring.displayAuthorText
+import ai.saniou.thread.feature.wiring.displayTitle
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -55,9 +57,9 @@ internal fun TrendItem.toFeedItem(source: Source): FeedItem {
         sourceName = source.name,
         channelId = "",
         channelName = channel.orEmpty(),
-        title = title.orEmpty(),
+        title = title.displayTitle(source.capabilities),
         excerpt = contentPreview.orEmpty(),
-        authorName = author.orEmpty(),
+        authorName = author.displayAuthorText(source.capabilities),
         // Trend payloads carry no portrait; the source's own declaration decides whether the
         // row may paint one at all (NMB has no avatar field).
         showAuthorAvatar = source.capabilities.supportsAuthorAvatars,

@@ -29,7 +29,7 @@ class ReferenceRepositoryImplTest {
                 comment.images.single().originalUrl,
             )
             assertEquals(listOf(7L), api.refHtmlCalls)
-            assertEquals("https://www.nmbxd1.com", api.refHtmlUrls.single())
+            assertEquals("https://www.nmbxd1.com/Home/Forum/ref", api.refHtmlUrls.single())
 
             // A second collection must be served by the local row, not the remote parser.
             val cached = repository.getReference(7).first()
@@ -49,7 +49,7 @@ class ReferenceRepositoryImplTest {
 
             repository.getReference(11).first()
 
-            assertEquals("https://ref-pin.test", api.refHtmlUrls.single())
+            assertEquals("https://ref-pin.test/Home/Forum/ref", api.refHtmlUrls.single())
         }
     }
 

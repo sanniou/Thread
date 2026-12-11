@@ -98,6 +98,23 @@ class ThreadQuoteActionsTest {
     }
 
     @Test
+    fun aLoadedSamePageReferenceScrollsWithoutOpeningTheSheet() {
+        val target = floorPost().copy(id = "r42", serverPostId = "42", postLabel = "No.42")
+        val result = ThreadQuoteActionReducer.reduce(
+            threadState(posts = listOf(target)),
+            OpenReference(42),
+        )
+
+        assertFalse(result.state.reference.open, "a loaded row must not flash a loading sheet")
+        assertEquals("r42", result.state.scrollRequest?.postId)
+        assertTrue(result.effects.filterIsInstance<ThreadEffect.LoadReference>().isEmpty())
+        assertEquals(
+            listOf("r42"),
+            result.effects.filterIsInstance<ThreadEffect.ScrollToPost>().map { it.postId },
+        )
+    }
+
+    @Test
     fun noticesTravelThroughTheToastEffect() {
         val effects = effectsFor(ShowNotice("该楼层不在已加载范围内"))
         assertTrue(effects.any { it is ThreadEffect.Notify && it.message == "该楼层不在已加载范围内" })

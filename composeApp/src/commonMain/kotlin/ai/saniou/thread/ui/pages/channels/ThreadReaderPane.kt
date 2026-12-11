@@ -49,6 +49,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -62,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -281,6 +284,27 @@ internal fun ReaderFloors(
     // The reducer records the row a jump/reveal landed on; the list has to honour it.
     // Without this a page jump replaced the rows while the viewport stayed on the old
     // index, which read as "jumping to page 3 does nothing".
+    // End-of-list prefetch: the footer button is the manual retry, but normal scrolling must
+    // continue the thread by itself. The key is the page (or the appended row count when the
+    // source has no page index), so each page fires once; `loadingPage` is the in-flight
+    // guard and a recorded page error stops the automatic path until the reader retries.
+    val autoLoadKey = state.pageIndex ?: posts.size
+    var autoLoadedKey by remember(listState) { mutableStateOf<Int?>(null) }
+    val nearBottom by remember(listState, posts.size) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            lastVisible >= info.totalItemsCount - 3
+        }
+    }
+    LaunchedEffect(nearBottom, state.hasNext, state.loadingPage, autoLoadKey, state.pageErrors.size) {
+        if (!nearBottom || !state.hasNext || state.loadingPage != null) return@LaunchedEffect
+        if (state.pageErrors.any { it.page >= (state.pageIndex ?: 1) }) return@LaunchedEffect
+        if (autoLoadedKey == autoLoadKey) return@LaunchedEffect
+        autoLoadedKey = autoLoadKey
+        delay(200)
+        onEvent(ThreadEvent.LoadNextPage)
+    }
     val scrollRequest = state.scrollRequest
     LaunchedEffect(scrollRequest?.nonce) {
         val target = scrollRequest ?: return@LaunchedEffect
@@ -295,7 +319,7 @@ internal fun ReaderFloors(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag(ThreadChannelsTestTags.ReaderFloors),
             // The rail owns this gutter, so no floor's actions can slide under it.
             contentPadding = PaddingValues(end = ThreadLayout.readerGutter),
         ) {

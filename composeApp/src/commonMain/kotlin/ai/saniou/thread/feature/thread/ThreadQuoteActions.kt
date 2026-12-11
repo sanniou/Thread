@@ -78,6 +78,18 @@ internal object ThreadQuoteActionReducer {
      */
     private fun openReference(state: ThreadState, refId: Long): ThreadReduction {
         if (refId <= 0) return state.reduction()
+        // A reference to a row this reader already has is a scroll, not a fetch. Opening the
+        // sheet first made the same-page case flash 正在读取引用 before the response arrived
+        // and the sheet was replaced by the scroll.
+        val loaded = state.posts.firstOrNull { post ->
+            post.serverPostId == refId.toString() || post.postLabel == "No.$refId"
+        }
+        if (loaded != null) {
+            return state.copy(
+                menuPostId = null,
+                reference = ThreadReferenceState(),
+            ).withScroll(loaded.id).reduction(ThreadEffect.ScrollToPost(loaded.id))
+        }
         return state.copy(
             menuPostId = null,
             reference = ThreadReferenceState(requestedId = refId, loading = true),

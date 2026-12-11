@@ -122,6 +122,16 @@ internal fun ReaderFooter(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
         val loading = state.loadingPage != null
+        // NMB pages are bidirectional: after a jump to page N, the reader can walk back to
+        // N-1 with the token the adapter returned, not only forward.
+        if (state.hasPrevious && !loading) {
+            ThreadButton(
+                text = "上一页",
+                onClick = { onEvent(ThreadEvent.LoadPreviousPage) },
+                variant = ThreadButtonVariant.Secondary,
+                size = ThreadButtonSize.Small,
+            )
+        }
         when {
             loading -> ThreadSkeletonRow()
 

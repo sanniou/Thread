@@ -24,6 +24,7 @@ import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.paging.threadPagingConfig
@@ -637,22 +638,38 @@ class NmbSource(
                     "$name 只支持 PAGE 跳转（声明精度：${pagingFamily.jumpCapability(PagingSurfaces.COMMENTS).accuracy}）"
                 )
             }
-            // 跳页是替换：没有可续接的前后令牌；超范围页由调用方按 `totalPages` 拒绝，
-            // 适配器不把页码钳到最后一页（钳制会把一次越界请求伪装成成功）。
+            // 跳页替换当前页，但页码本身是双向的：page>1 必须带 previous，page<最后一页
+            // 必须带 next，否则跳转后页脚会误以为已经到底、也不给“上一页”。令牌与普通
+            // 页切片使用同一个查询指纹，上一页请求才能被后续加载接受。
             val page = request.value.toInt()
             val thread = fetchThread(tid, page, isPoOnly)
             val comments = buildComments(threadId, thread, page)
-            Page(
-                items = comments,
-                next = null,
-                previous = null,
-                hasMore = false,
-                totalItems = thread.replyCount.takeIf { !isPoOnly && it > 0 },
-                totalPages = nmbThreadPageCount(thread.replyCount)
-                    .takeIf { !isPoOnly }
-                    ?.toLong(),
-                pageIndex = page,
+            val tokens = pageTokens(
+                PagingSurfaces.COMMENTS,
+                PageRequest(
+                    anchor = PageAnchor.Start,
+                    limit = pagingProfile(PagingSurfaces.COMMENTS).pageSize,
+                    queryFingerprint = pagingQueryFingerprint(
+                        "thread" to threadId,
+                        "po" to isPoOnly,
+                        "reverse" to false,
+                    ),
+                ),
+                "thread" to threadId,
+                "po" to isPoOnly,
             )
+            val pageCount = nmbThreadPageCount(thread.replyCount)
+                .takeIf { !isPoOnly }
+            val result = tokens.page(
+                items = comments,
+                nativePage = page,
+                hasMore = hasNextCommentPage(thread, page, isPoOnly),
+                totalItems = thread.replyCount.takeIf { !isPoOnly && it > 0 },
+                totalPages = pageCount?.toLong(),
+            )
+            // A requested page past the end has no "previous page" in the real paging: the
+            // jump was exact, but the results are empty and the reader is not at page 998.
+            if (pageCount != null && page > pageCount) result.copy(previous = null) else result
         }
     }
 

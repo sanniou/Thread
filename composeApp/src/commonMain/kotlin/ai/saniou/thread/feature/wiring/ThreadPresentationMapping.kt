@@ -43,24 +43,27 @@ private const val UntitledSentinel = "无标题"
  * uses the id; its `name` is only the optional alias whose blank default is 无名氏, so the
  * name is only a fallback for a payload that carried no hash at all.
  */
-internal fun Author.displayAuthorName(capabilities: SourceCapabilities): String =
-    if (capabilities.authorIdentityIsId) {
-        id.ifBlank { name.takeUnless { it == AnonymousNameSentinel }.orEmpty() }
+internal fun Author.displayAuthorName(capabilities: SourceCapabilities): String {
+    val rawName = name.trim()
+    return if (capabilities.authorIdentityIsId) {
+        id.trim().ifBlank { rawName.takeUnless { it == AnonymousNameSentinel }.orEmpty() }
     } else {
-        name
+        rawName
     }
+}
 
 /**
  * A cached row's author text (a raw string, not an [Author]); 无名氏 is absence, not a name.
  */
-internal fun String?.displayAuthorText(capabilities: SourceCapabilities): String =
-    if (capabilities.usesPlaceholderSentinels && this == AnonymousNameSentinel) "" else orEmpty()
+internal fun String?.displayAuthorText(capabilities: SourceCapabilities): String {
+    val raw = orEmpty().trim()
+    return if (capabilities.usesPlaceholderSentinels && raw == AnonymousNameSentinel) "" else raw
+}
 
 /** The topic title, with a source's 无标题 sentinel treated as "no title". */
-internal fun String?.displayTitle(capabilities: SourceCapabilities): String = when {
-    this == null -> ""
-    capabilities.usesPlaceholderSentinels && this == UntitledSentinel -> ""
-    else -> this
+internal fun String?.displayTitle(capabilities: SourceCapabilities): String {
+    val raw = orEmpty().trim()
+    return if (capabilities.usesPlaceholderSentinels && raw == UntitledSentinel) "" else raw
 }
 
 /**

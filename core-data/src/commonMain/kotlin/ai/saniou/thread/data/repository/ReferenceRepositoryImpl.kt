@@ -1,7 +1,7 @@
 package ai.saniou.thread.data.repository
 
 import ai.saniou.corecommon.coroutines.ioDispatcher
-import ai.saniou.corecommon.utils.toTime
+import ai.saniou.corecommon.utils.toTimeOrNull
 import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toEntity
 import ai.saniou.thread.data.network.NMB_REF_DEFAULT_HOST
@@ -38,7 +38,10 @@ class ReferenceRepositoryImpl(
                 if (db.commentQueries.getCommentById("nmb", id.toString())
                         .executeAsOneOrNull() == null
                 ) {
-                    val html = api.refHtml(refBaseUrl(), id)
+                    // `refBaseUrl()` is a host (`https://www.nmbxd1.com`), while the HTML
+                    // route is `/Home/Forum/ref`; passing the bare host requested `/`.
+                    val base = refBaseUrl().trimEnd('/')
+                    val html = api.refHtml("$base/Home/Forum/ref", id)
                     val parsed = NmbReferenceParser.parse(html, id)
                     db.transaction {
                         db.commentQueries.upsertComment(parsed.comment)
@@ -111,7 +114,7 @@ internal object NmbReferenceParser {
             userHash = userHash,
             admin = if (isAdmin) 1L else 0L,
             title = title,
-            createdAt = now.toTime().toEpochMilliseconds(),
+            createdAt = now.toTimeOrNull()?.toEpochMilliseconds() ?: 0L,
             content = content,
             // img/ext removed
             authorName = name,

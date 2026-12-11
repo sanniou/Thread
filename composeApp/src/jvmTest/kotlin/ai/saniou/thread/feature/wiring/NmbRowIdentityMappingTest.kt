@@ -227,6 +227,17 @@ class NmbRowIdentityMappingTest {
     }
 
     @Test
+    fun nmbChannelRowSharesTheFeedProjectionAndLeaksNoSentinel() {
+        val row = nmbTopic(title = " 无标题 ").toChannelTopic(nowMs = 0, capabilities = nmbCapabilities)
+
+        assertEquals("1001", row.topicId)
+        assertEquals("", row.feed.title)
+        assertEquals("po-hash", row.feed.authorName)
+        assertFalse(row.feed.showAuthorAvatar)
+        assertEquals("", row.feed.authorAvatarUrl)
+    }
+
+    @Test
     fun tiebaFeedRowKeepsItsTitleNameAndPortrait() {
         val item = Topic(
             id = "2002",

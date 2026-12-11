@@ -52,6 +52,9 @@ object ThreadChannelsTestTags {
     const val FloorRail: String = "thread-floor-rail"
     const val FloorCounter: String = "thread-floor-counter"
 
+    /** The reader's floor list; tests scroll it to prove auto-paging at the bottom. */
+    const val ReaderFloors: String = "thread-reader-floors"
+
     /** Full-pane initial-load failure: title + the dependency's own message + 重试. */
     const val ReaderError: String = "thread-channels-reader-error"
 

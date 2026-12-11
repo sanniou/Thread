@@ -279,6 +279,50 @@ class ThreadReaderReferenceTest {
         }
 
     @Test
+    fun aReferenceWithAnUnreadableTimestampStillRendersItsBody() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val threads = nmbDependencies()
+            // The parser maps an unreadable NMB time to epoch 0; the sheet must read that as
+            // "no time" instead of failing the whole reference.
+            threads.reference = Result.success(
+                Comment(
+                    id = "42",
+                    topicId = "t2",
+                    author = Author(id = "hash-9", name = "carol"),
+                    createdAt = Instant.fromEpochMilliseconds(0),
+                    title = null,
+                    content = "时间缺失但正文仍然可读。",
+                    isAdmin = false,
+                    floor = 0,
+                ),
+            )
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadReaderHost(
+                        topicId = "t1",
+                        sourceId = "nmb",
+                        sourceName = "A岛",
+                        accent = ThreadSource.Nmbxd,
+                        capabilities = nmbCapabilities(),
+                        channelName = "综合版",
+                        dependencies = threads,
+                    )
+                }
+            }
+            waitForIdle()
+
+            onNodeWithText("回复 >>No.42")
+                .onChildren()
+                .filterToOne(hasClickAction())
+                .performClick()
+            waitForIdle()
+
+            onNodeWithTag(REFERENCE_SHEET_TAG).assertExists()
+            onNodeWithText("时间缺失但正文仍然可读。").assertIsDisplayed()
+            onNodeWithText("引用不可用", substring = true).assertDoesNotExist()
+        }
+
+    @Test
     fun aProductionNmbReferencePrintsTheHashNotTheAnonymousSentinel() =
         runDesktopComposeUiTest(width = 1440, height = 900) {
             val threads = nmbDependencies()
