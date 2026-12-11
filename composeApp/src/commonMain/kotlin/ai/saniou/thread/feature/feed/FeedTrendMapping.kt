@@ -58,6 +58,9 @@ internal fun TrendItem.toFeedItem(source: Source): FeedItem {
         title = title.orEmpty(),
         excerpt = contentPreview.orEmpty(),
         authorName = author.orEmpty(),
+        // Trend payloads carry no portrait; the source's own declaration decides whether the
+        // row may paint one at all (NMB has no avatar field).
+        showAuthorAvatar = source.capabilities.supportsAuthorAvatars,
         replyCount = 0,
         replyCountKnown = false,
         hotLabel = hotness?.takeIf { it.isNotBlank() }?.let { value ->

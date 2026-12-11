@@ -83,6 +83,8 @@ data class SearchTopic(
     val title: String,
     val excerpt: String,
     val authorName: String,
+    /** False for sources that send no portrait (A岛/NMB); the row keeps the slot, not a disc. */
+    val showAuthorAvatar: Boolean = true,
     val replyCount: Long,
     /** Board id (scope identity) and its display name. */
     val channelId: String = "",
@@ -116,6 +118,8 @@ data class SearchPost(
     val topicTitle: String?,
     val excerpt: String,
     val authorName: String,
+    /** False for sources that send no portrait (A岛/NMB); the row keeps the slot, not a disc. */
+    val showAuthorAvatar: Boolean = true,
     val timeLabel: String,
     val accent: ThreadSource = ThreadSource.Feed,
     /** Server-highlighted snippet, rendered by the shared markup grammar. */

@@ -1,6 +1,7 @@
 package ai.saniou.thread.feature.wiring
 
 import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.FollowUser
 import ai.saniou.thread.domain.model.user.UserActionItem
@@ -154,9 +155,12 @@ internal fun FollowUser.toProfileFollowUser(): ProfileFollowUser = ProfileFollow
 )
 
 @OptIn(ExperimentalTime::class)
-internal fun Topic.toProfileTopic(nowMs: Long): ProfileTopic = ProfileTopic(
+internal fun Topic.toProfileTopic(
+    nowMs: Long,
+    capabilities: SourceCapabilities = SourceCapabilities.Default,
+): ProfileTopic = ProfileTopic(
     topicId = id,
-    feed = toFeedItem(nowMs),
+    feed = toFeedItem(nowMs, capabilities),
 )
 
 @OptIn(ExperimentalTime::class)

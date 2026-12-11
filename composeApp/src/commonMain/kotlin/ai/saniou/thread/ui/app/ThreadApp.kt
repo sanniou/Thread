@@ -172,7 +172,14 @@ fun ThreadApp(
     val searchConnectors = remember(repositories) {
         listOf("discourse", "nmb", "tieba").mapNotNull { sourceId ->
             repositories.connectorRegistry.search(sourceId)
-                ?.let { connector -> SourceSearchConnector(sourceId, connector) }
+                ?.let { connector ->
+                    SourceSearchConnector(
+                        sourceId = sourceId,
+                        connector = connector,
+                        capabilities = repositories.sourceRepository.getSource(sourceId)?.capabilities
+                            ?: ai.saniou.thread.domain.model.SourceCapabilities.Default,
+                    )
+                }
         }
     }
     val chatConnectors = remember(repositories) {

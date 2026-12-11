@@ -114,6 +114,11 @@ internal object ThreadReducerComposer {
         if (!state.canCompose) return state.reduction()
         val post = state.post(postId)
         if (post != null) {
+            // A reference dialect (NMB) has no per-post reply field and no `@` mention: the
+            // target travels as `>>No.<id>` in the body, so the chip names the reference and
+            // the connector writes the prefix from `quotePostId` at submit time.
+            val byReference = state.dialect.quotesByReference
+            val isOriginal = post.kind == PostKind.Original
             return state.copy(
                 composer = state.composer.copy(
                     expanded = true,
@@ -122,9 +127,13 @@ internal object ThreadReducerComposer {
                     // `replyToPostId` is reserved for 楼中楼 targets, which no floor is.
                     // Answering the OP is a reply in the thread, so it anchors on nothing.
                     replyToPostId = null,
-                    replyToName = post.authorName,
-                    quotePostId = post.id.takeIf { post.kind != PostKind.Original },
-                    quoteLabel = null,
+                    replyToName = if (byReference) null else post.authorName,
+                    quotePostId = post.id.takeIf { !isOriginal },
+                    quoteLabel = if (byReference && !isOriginal) {
+                        "引用 ${state.referenceLabel(post)}"
+                    } else {
+                        null
+                    },
                     error = null,
                     editingPostId = null,
                 ),
@@ -133,13 +142,14 @@ internal object ThreadReducerComposer {
         // A 楼中楼 id is not a floor of its own: it goes in the sub-reply field, anchored on
         // its parent floor, which is the pair Tieba's `sub_post_id` + `quote_id` expects.
         val nested = state.nestedReply(postId) ?: return state.reduction()
+        val byReference = state.dialect.quotesByReference
         return state.copy(
             composer = state.composer.copy(
                 expanded = true,
                 replyToPostId = nested.id,
-                replyToName = nested.authorName,
+                replyToName = if (byReference) null else nested.authorName,
                 quotePostId = state.nestedParent(nested.id)?.id,
-                quoteLabel = null,
+                quoteLabel = if (byReference) "引用 No.${nested.id}" else null,
                 error = null,
                 editingPostId = null,
             ),
@@ -160,16 +170,18 @@ internal object ThreadReducerComposer {
             null
         }
         val author = post?.authorName ?: nested?.authorName ?: return state.reduction()
-        val label = if (post != null) {
-            "$author · ${state.identityLabel(post) ?: "楼主"}"
-        } else {
-            "回复 $author · 楼中楼"
+        val byReference = state.dialect.quotesByReference
+        val label = when {
+            byReference && post != null -> "引用 ${state.referenceLabel(post)}"
+            byReference -> "引用 No.${nested!!.id}"
+            post != null -> "$author · ${state.identityLabel(post) ?: "楼主"}"
+            else -> "回复 $author · 楼中楼"
         }
         return state.copy(
             composer = state.composer.copy(
                 expanded = true,
                 replyToPostId = null,
-                replyToName = author,
+                replyToName = if (byReference) null else author,
                 quotePostId = postId,
                 quoteLabel = label,
                 error = null,
@@ -177,6 +189,15 @@ internal object ThreadReducerComposer {
             ),
         ).reduction()
     }
+
+    /**
+     * The source's own reference for a quoted post (`No.69920996`), never a fabricated floor.
+     *
+     * `identityLabel` already resolves the source's label; the server post id is only the
+     * fallback for a payload that carried a reference-less row.
+     */
+    private fun ThreadState.referenceLabel(post: ThreadPost): String =
+        identityLabel(post) ?: "No.${post.serverPostId}"
 
     private fun onOpenAttachments(state: ThreadState): ThreadReduction {
         if (!state.canCompose || state.dialect.maxAttachments <= 0) return state.reduction()

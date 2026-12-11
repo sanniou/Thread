@@ -8,6 +8,7 @@ import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
@@ -20,6 +21,8 @@ import ai.saniou.thread.domain.paging.LocalPageRequests
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.feature.format.compactCountLabel
 import ai.saniou.thread.feature.format.relativeTimeLabel
+import ai.saniou.thread.feature.wiring.displayAuthorName
+import ai.saniou.thread.feature.wiring.displayTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -29,8 +32,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -59,6 +64,11 @@ internal data class SearchRow(
     val avatarName: String?,
     /** Real avatar URL the source reported for this row's entity, or null. */
     val avatarUrl: String? = null,
+    /**
+     * False for a source that sends no portrait (A岛/NMB): the row keeps the avatar slot for
+     * alignment but paints no initials disc, which would stand in for a missing image.
+     */
+    val showAuthorAvatar: Boolean = true,
     val topic: Topic? = null,
     val comment: Comment? = null,
     val user: Author? = null,
@@ -120,11 +130,16 @@ internal fun SearchResultRow(
             .padding(horizontal = density.rowPaddingHorizontal, vertical = spacing.s12),
         horizontalArrangement = Arrangement.spacedBy(density.rowIconGap),
     ) {
-        ThreadAvatar(
-            name = row.avatarName ?: row.title,
-            size = ThreadLayout.avatarMedium,
-            url = row.avatarUrl,
-        )
+        if (row.showAuthorAvatar) {
+            ThreadAvatar(
+                name = row.avatarName ?: row.title,
+                size = ThreadLayout.avatarMedium,
+                url = row.avatarUrl,
+            )
+        } else {
+            // Keep the text column's left edge where it is on portrait rows.
+            Spacer(Modifier.size(ThreadLayout.avatarMedium))
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -244,6 +259,7 @@ internal fun openRow(row: SearchRow, dependencies: ThreadSearchDependencies) {
 internal suspend fun searchSource(
     entry: SourceSearchConnector,
     sourceName: String,
+    capabilities: SourceCapabilities = SourceCapabilities.Default,
     query: String,
     tab: SearchTab,
     nowMs: Long,
@@ -257,7 +273,7 @@ internal suspend fun searchSource(
     val rich = runCatching { entry.connector.searchPage(query, spec, request) }
         .getOrElse { return Result.failure(it) }
     rich.getOrNull()?.let { page ->
-        return Result.success(page.toHits(entry.sourceId, sourceName, tab, nowMs))
+        return Result.success(page.toHits(entry.sourceId, sourceName, capabilities, tab, nowMs))
     }
     val richError = rich.exceptionOrNull()
     if (richError !is UnsupportedOperationException) {
@@ -269,7 +285,7 @@ internal suspend fun searchSource(
         )
     }.getOrElse { return Result.failure(it) }
     return grouped.map { result ->
-        result.asHitPage().toHits(entry.sourceId, sourceName, tab, nowMs)
+        result.asHitPage().toHits(entry.sourceId, sourceName, capabilities, tab, nowMs)
     }
 }
 
@@ -285,11 +301,12 @@ private fun ForumSearchResult.asHitPage(): SearchHitPage = SearchHitPage(
 private fun SearchHitPage.toHits(
     sourceId: String,
     sourceName: String,
+    capabilities: SourceCapabilities,
     tab: SearchTab,
     nowMs: Long,
 ): SourceHits {
-    val topicsRows = topics.items.map { topicRow(sourceId, sourceName, it, nowMs) }
-    val postsRows = posts.map { commentRow(sourceId, sourceName, it, nowMs) }
+    val topicsRows = topics.items.map { topicRow(sourceId, sourceName, it, nowMs, capabilities) }
+    val postsRows = posts.map { commentRow(sourceId, sourceName, it, nowMs, capabilities) }
     val usersRows = users.map { userRow(sourceId, sourceName, it) }
     val channelsRows = channels.map { channelRow(sourceId, sourceName, it) }
     val tagRows = tags.map { tagRow(sourceId, sourceName, it) }
@@ -317,21 +334,31 @@ private fun SearchHitPage.toHits(
     return SourceHits(rows = rows, counts = counts)
 }
 
-private fun topicRow(sourceId: String, sourceName: String, topic: Topic, nowMs: Long) = SearchRow(
+private fun topicRow(
+    sourceId: String,
+    sourceName: String,
+    topic: Topic,
+    nowMs: Long,
+    capabilities: SourceCapabilities,
+) = SearchRow(
     kind = SearchKind.Topic,
     sourceId = sourceId,
     key = "$sourceId:topic:${topic.id}",
-    title = topic.title?.takeIf { it.isNotBlank() } ?: "（无标题）",
+    title = topic.title.displayTitle(capabilities).ifBlank { "（无标题）" },
     excerpt = topic.summary?.plainExcerpt().orEmpty().ifBlank { topic.content.plainExcerpt() },
     meta = metaLine(
+        // A row with no portrait has no other place to name its author.
+        topic.author.displayAuthorName(capabilities)
+            .takeIf { !capabilities.supportsAuthorAvatars },
         sourceName,
         if (topic.commentCountKnown) "${compactCountLabel(topic.commentCount)} 回复" else null,
         // 点赞数只在来源真的带了 agreeCount 时才出现；null 不是 0。
         topic.agreeCount?.takeIf { it > 0 }?.let { "${compactCountLabel(it)} 赞" },
         relativeTimeLabel(nowMs, topic.createdAt.toEpochMilliseconds()),
     ),
-    avatarName = topic.author.name,
+    avatarName = topic.author.displayAuthorName(capabilities),
     avatarUrl = topic.author.avatar,
+    showAuthorAvatar = capabilities.supportsAuthorAvatars,
     topic = topic,
 )
 
@@ -340,21 +367,26 @@ private fun commentRow(
     sourceName: String,
     comment: Comment,
     nowMs: Long,
+    capabilities: SourceCapabilities,
 ) = SearchRow(
     kind = SearchKind.Comment,
     sourceId = sourceId,
     key = "$sourceId:comment:${comment.id}",
-    title = comment.title?.takeIf { it.isNotBlank() } ?: "（回复）",
+    title = comment.title.displayTitle(capabilities).ifBlank { "（回复）" },
     excerpt = comment.content.plainExcerpt(),
     meta = metaLine(
+        // A row with no portrait has no other place to name its author.
+        comment.author.displayAuthorName(capabilities)
+            .takeIf { !capabilities.supportsAuthorAvatars },
         sourceName,
         "回复",
         // 楼层的赞数同样只在来源给出 agreeCount 时打印。
         comment.agreeCount?.takeIf { it > 0 }?.let { "${compactCountLabel(it)} 赞" },
         relativeTimeLabel(nowMs, comment.createdAt.toEpochMilliseconds()),
     ),
-    avatarName = comment.author.name,
+    avatarName = comment.author.displayAuthorName(capabilities),
     avatarUrl = comment.author.avatar,
+    showAuthorAvatar = capabilities.supportsAuthorAvatars,
     comment = comment,
 )
 

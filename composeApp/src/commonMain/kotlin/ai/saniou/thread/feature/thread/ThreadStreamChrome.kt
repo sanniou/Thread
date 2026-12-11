@@ -127,13 +127,17 @@ internal fun ThreadTitleBlock(state: ThreadState) {
             .padding(top = spacing.s7, bottom = spacing.s4),
         verticalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
-        Text(
-            text = header.title,
-            style = typography.threadTitle,
-            color = colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        // A source whose blank title is the literal 无标题 (NMB) maps it to empty; drawing an
+        // empty title row would leave a gap where the byline should start.
+        if (header.title.isNotBlank()) {
+            Text(
+                text = header.title,
+                style = typography.threadTitle,
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         state.header?.assignment?.let { assignment ->
             if (assignment.isAssigned) {
                 ThreadTag(

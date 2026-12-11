@@ -176,9 +176,11 @@ class DomainProfileDependencies(
             val tokens = profileTopicsTokens(sourceId, userId)
             // Discourse 的 `/topics/created-by` 是零基页码；基准只在适配器里出现。
             val nativePage = tokens.nativePageOf(tokens.request(anchor))
+            val capabilities = sourceRepository.getSource(sourceId)?.capabilities
+                ?: SourceCapabilities.Default
             profile.getCreatedTopics(userId, nativePage).map { result ->
                 val page = tokens.page(
-                    items = result.data.map { it.toProfileTopic(nowMs()) },
+                    items = result.data.map { it.toProfileTopic(nowMs(), capabilities) },
                     nativePage = nativePage,
                     // `more_topics_url` 是连接器自己的“还有下一页”信号。
                     hasMore = result.nextCursor != null,

@@ -65,7 +65,7 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 internal fun HomeHero(
-    topics: List<Topic>,
+    topics: List<HomeTopic>,
     onOpenTopic: ((Topic) -> Unit)?,
     onShuffle: (() -> Unit)? = null,
     shuffling: Boolean = false,
@@ -77,9 +77,9 @@ internal fun HomeHero(
     val pages = remember(topics) { topics.take(3) }
     var page by remember(pages) { mutableStateOf(0) }
     val shown = pages.getOrNull(page.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
-    val imageUrl = shown?.images?.firstOrNull()?.originalUrl?.takeIf { it.isNotBlank() }
+    val imageUrl = shown?.topic?.images?.firstOrNull()?.originalUrl?.takeIf { it.isNotBlank() }
     val openTopic: (() -> Unit)? = if (shown != null) {
-        onOpenTopic?.let { open -> { open(shown) } }
+        onOpenTopic?.let { open -> { open(shown.topic) } }
     } else {
         null
     }
@@ -137,7 +137,7 @@ internal fun HomeHero(
             )
             if (shown != null) {
                 BasicText(
-                    text = "推荐 · ${shown.title?.takeIf { it.isNotBlank() } ?: "（无标题）"}",
+                    text = "推荐 · ${shown.title.ifBlank { "（无标题）" }}",
                     style = typography.meta.copy(color = colors.inkMuted),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -186,20 +186,21 @@ internal fun AuthorAvatar(
     avatarUrl: String,
     authorId: String,
     onOpenProfile: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val clickable = authorId.isNotBlank() && onOpenProfile != null
     ThreadAvatar(
         name = name,
         size = ThreadLayout.avatarSmall,
         url = avatarUrl,
-        modifier = if (clickable) {
+        modifier = (if (clickable) {
             Modifier
                 .clip(RoundedCornerShape(ThreadTheme.radius.full))
                 .clickable(role = Role.Button) { onOpenProfile?.invoke(authorId) }
                 .semantics { contentDescription = "打开 $name 的用户主页" }
         } else {
             Modifier
-        },
+        }).then(modifier),
     )
 }
 

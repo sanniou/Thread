@@ -1,5 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlockMatcher
 import ai.saniou.thread.domain.model.block.ContentBlockTarget
 import ai.saniou.thread.domain.model.forum.FeedRequest
@@ -137,7 +138,7 @@ class DomainFeedDependencies(
                 append = append,
                 fetch = { source, token ->
                     val mapTopic: (ai.saniou.thread.domain.model.forum.Topic) -> FeedItem =
-                        { it.toFeedItem(nowMs()) }
+                        { it.toFeedItem(nowMs(), source.capabilities) }
                     if (keyword != null) {
                         loadSearchSourcePage(source, keyword, token, mapTopic)
                     } else {
@@ -171,11 +172,13 @@ class DomainFeedDependencies(
         val connector = registry?.feed(sourceId) ?: return Result.failure(
             UnsupportedOperationException("来源 $sourceId 没有标签页"),
         )
+        val capabilities = sourceRepository.getSource(sourceId)?.capabilities
+            ?: SourceCapabilities.Default
         return connector.getFeedPage(
             FeedRequest(page = page, tags = listOf(tag.trim())),
         ).map { read ->
             FeedPageData(
-                items = read.data.map { it.toFeedItem(nowMs()) },
+                items = read.data.map { it.toFeedItem(nowMs(), capabilities) },
                 hasMore = read.nextCursor != null,
             )
         }

@@ -94,6 +94,15 @@ class NmbSource(
         // 跳页 is a real page jump (`GET thread?id&page`); a reply has no floor, so this is
         // `hasPageJump`, not `hasJumpPage`.
         hasPageJump = true,
+        // A岛 names the author by `user_hash`: `name` is an optional alias whose blank
+        // default is 无名氏, and the payload has no avatar field at all.
+        authorIdentityIsId = true,
+        supportsAuthorAvatars = false,
+        usesPlaceholderSentinels = true,
+        // A targeted reply is expressed as `>>No.<id>` in the body (lightdao
+        // `thread.dart:782`), so the composer labels the target by that reference and the
+        // posting connector writes it as the body prefix.
+        quotesByReference = true,
         // The posting form sends the boolean `water` field and the optional `name` field.
         supportsWatermark = true,
         supportsAnonymousAuthor = true,

@@ -141,6 +141,19 @@ data class ThreadDialect(
     /** Optional anonymous display name (`name_show` / NMB `name`). */
     val supportsAnonymousAuthor: Boolean = false,
     /**
+     * The author line is the source's opaque id/hash (NMB `user_hash`), not a display name.
+     *
+     * The payload's `name` is only an optional alias whose blank default is 无名氏, so the
+     * reader must use the hash and hide the sentinel instead of signing every post alike.
+     */
+    val authorIdentityIsId: Boolean = false,
+    /** The source sends portraits; false keeps the text column without an initials disc. */
+    val supportsAuthorAvatars: Boolean = true,
+    /** A quote is the source's body reference (`>>No.<id>`), not an `@name` mention. */
+    val quotesByReference: Boolean = false,
+    /** The payload uses 无名氏/无标题 as blank-field sentinels; the reader hides them. */
+    val usesPlaceholderSentinels: Boolean = false,
+    /**
      * 悄悄话开关：仅当服务端确认当前账号是员工（管理员/版主）时为 true。
      *
      * 它不在静态能力里，而是按读者解析（Discourse composer 的 `canWhisper = currentUser.staff`）。
@@ -288,6 +301,10 @@ fun threadDialect(capabilities: SourceCapabilities): ThreadDialect {
         supportsWatermark = capabilities.supportsWatermark,
         supportsOriginalImage = capabilities.supportsOriginalImage,
         supportsAnonymousAuthor = capabilities.supportsAnonymousAuthor,
+        authorIdentityIsId = capabilities.authorIdentityIsId,
+        supportsAuthorAvatars = capabilities.supportsAuthorAvatars,
+        quotesByReference = capabilities.quotesByReference,
+        usesPlaceholderSentinels = capabilities.usesPlaceholderSentinels,
         supportsDice = capabilities.supportsDice,
         composerMarkup = capabilities.composerMarkup,
         supportsMentions = capabilities.search.remote &&

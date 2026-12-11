@@ -55,6 +55,14 @@ data class FeedItem(
      * rather than borrowing the channel's artwork.
      */
     val authorAvatarUrl: String = "",
+    /**
+     * Whether this row may paint the author's portrait.
+     *
+     * A source that sends no portrait at all (A岛/NMB) keeps the avatar slot empty instead of
+     * an initials disc: the disc would stand in for an image the source could have sent. The
+     * slot itself stays reserved so titles keep their alignment.
+     */
+    val showAuthorAvatar: Boolean = true,
     val replyCount: Long = 0,
     /**
      * `false` when the read did not carry a reply count.

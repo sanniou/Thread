@@ -7,6 +7,7 @@ import ai.saniou.coreui.design.primitives.ThreadDialog
 import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
@@ -18,6 +19,7 @@ import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.domain.repository.SubscriptionRepository
+import ai.saniou.thread.feature.wiring.sourceIdOrEmpty
 import ai.saniou.thread.domain.model.forum.Topic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +63,14 @@ class ThreadLibraryDependencies(
      * row omits its source line instead of showing an identifier.
      */
     val sourceLabel: (String) -> String? = { null },
+    /**
+     * The source's own declarations for a stored row's source id.
+     *
+     * History rows are snapshots of a forum topic, so an A岛 row can still store the payload
+     * sentinels 无标题. The shelf resolves them through the source's capabilities instead of
+     * printing them; an unknown source keeps the conservative default.
+     */
+    val capabilitiesOf: (String) -> SourceCapabilities = { SourceCapabilities.Default },
     /**
      * Resumes one stored draft in the real editor. The page does not build a
      * composer; without this callback the 继续编辑 action is hidden.
@@ -227,6 +237,7 @@ fun ThreadLibraryPage(
                     SubscriptionLibrarySection(
                         repository = dependencies.subscriptionRepository,
                         onOpen = dependencies.onOpenSubscription,
+                        capabilitiesOf = dependencies.capabilitiesOf,
                     )
                 } else LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -292,6 +303,9 @@ fun ThreadLibraryPage(
                                 when (val row = rows[index]) {
                                     is LibraryRow.History -> HistoryLibraryRow(
                                         item = row.item,
+                                        capabilities = dependencies.capabilitiesOf(
+                                            row.item.sourceIdOrEmpty(),
+                                        ),
                                         sourceLabel = dependencies.sourceLabel,
                                         nowMs = nowMs,
                                         onClick = dependencies.onOpen?.let { open ->

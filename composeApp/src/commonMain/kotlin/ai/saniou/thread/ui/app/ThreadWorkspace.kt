@@ -13,6 +13,7 @@ import ai.saniou.coreui.design.tokens.ThreadAccent
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.connectivity.ConnectivityState
 import ai.saniou.thread.domain.model.connectivity.ConnectivityStatus
 import ai.saniou.thread.domain.repository.ConnectivityRepository
@@ -285,12 +286,17 @@ fun ThreadWorkspace(
         readLaterRepository,
         postDraftRepository,
         subscriptionRepository,
+        sourceRepository,
     ) {
         ThreadLibraryDependencies(
             historyRepository = historyRepository,
             readLaterRepository = readLaterRepository,
             postDraftRepository = postDraftRepository,
             subscriptionRepository = subscriptionRepository,
+            capabilitiesOf = { sourceId ->
+                sourceRepository?.getSource(sourceId)?.capabilities
+                    ?: SourceCapabilities.Default
+            },
             onOpenSubscription = { topic ->
                 openPending(
                     pendingTopicOpenOrNull(topic.sourceId, topic.channelId.ifBlank { null }, topic.id),
@@ -304,6 +310,10 @@ fun ThreadWorkspace(
             historyRepository = historyRepository,
             inboxRepository = inboxRepository,
             sourceRepository = sourceRepository,
+            capabilitiesOf = { sourceId ->
+                sourceRepository?.getSource(sourceId)?.capabilities
+                    ?: SourceCapabilities.Default
+            },
             onOpenDestination = { next -> destination = next },
             onOpenSearch = if (search != null) {
                 { surface = WorkspaceSurface.Search }

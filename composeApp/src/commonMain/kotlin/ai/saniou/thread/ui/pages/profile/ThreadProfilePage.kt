@@ -5,6 +5,7 @@ import ai.saniou.coreui.design.primitives.ThreadEmptyKind
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Topic
@@ -57,6 +58,13 @@ data class ThreadProfileDependencies(
      */
     val showsActivityTab: Boolean = true,
     val sourceName: String = "",
+    /**
+     * The source's own declarations, resolved at the loader boundary.
+     *
+     * The page never inspects a source id: an A岛 row prints the author hash, hides the
+     * 无名氏/无标题 sentinels and keeps its honest （无标题）/（回复） fallback from these flags.
+     */
+    val capabilities: SourceCapabilities = SourceCapabilities.Default,
     /** True while the host is still reading the profile; paints a loading line, not an empty state. */
     val isLoading: Boolean = false,
     /** Load failure text. Rendered instead of the empty state; never a fake profile. */
@@ -296,7 +304,7 @@ private fun ProfileTabContent(
                     key = { "${it.sourceId}:${it.id}" },
                 ) { topic ->
                     ProfileRow(
-                        title = topic.title?.takeIf { it.isNotBlank() } ?: "（无标题）",
+                        title = profileTopicTitle(topic, dependencies.capabilities),
                         excerpt = topic.summary?.plainExcerpt().orEmpty()
                             .ifBlank { topic.content.plainExcerpt() }
                             .takeIf { it.isNotBlank() },
@@ -310,8 +318,7 @@ private fun ProfileTabContent(
                     key = { "${it.sourceId.orEmpty()}:${it.id}" },
                 ) { reply ->
                     ProfileRow(
-                        title = reply.title?.takeIf { it.isNotBlank() }
-                            ?: replyTitle(reply),
+                        title = profileReplyTitle(reply, dependencies.capabilities),
                         excerpt = reply.content.plainExcerpt().takeIf { it.isNotBlank() },
                         meta = replyMeta(reply, dependencies.sourceName, nowMs),
                         onClick = { dependencies.onOpenReply(reply) },

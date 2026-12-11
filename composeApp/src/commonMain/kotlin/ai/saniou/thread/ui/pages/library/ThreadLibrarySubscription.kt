@@ -7,8 +7,11 @@ import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.primitives.ThreadField
 import ai.saniou.coreui.components.primitives.ThreadSpinner
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.repository.SubscriptionRepository
+import ai.saniou.thread.feature.wiring.displayAuthorName
+import ai.saniou.thread.feature.wiring.displayTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,14 @@ const val LIBRARY_SUBSCRIPTION_TAG: String = "thread-library-subscription"
 internal fun SubscriptionLibrarySection(
     repository: SubscriptionRepository?,
     onOpen: ((Topic) -> Unit)?,
+    /**
+     * The source's own declarations for one row's source id.
+     *
+     * A feed row is an A岛 topic: its author is the hash, and 无名氏/无标题 are the payload's
+     * blank-field sentinels, not content. Resolved at this boundary so the row never guesses
+     * from a source id.
+     */
+    capabilitiesOf: (String) -> SourceCapabilities = { SourceCapabilities.Default },
     modifier: Modifier = Modifier,
 ) {
     val colors = ThreadTheme.colors
@@ -144,32 +155,11 @@ internal fun SubscriptionLibrarySection(
         ) {
             items(items.itemCount) { index ->
                 val topic = items[index] ?: return@items
-                val click = onOpen?.let { open -> { open(topic) } }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button, enabled = click != null) {
-                            click?.invoke()
-                        }
-                        .padding(horizontal = spacing.s16, vertical = spacing.s8)
-                        .testTag("library-subscription-row-${topic.id}"),
-                    verticalArrangement = Arrangement.spacedBy(spacing.s2),
-                ) {
-                    BasicText(
-                        text = topic.title?.takeIf { it.isNotBlank() } ?: "无标题主题",
-                        style = typography.listTitle.copy(color = colors.ink),
-                        maxLines = 2,
-                    )
-                    BasicText(
-                        text = buildList {
-                            if (topic.author.name.isNotBlank()) add(topic.author.name)
-                            if (topic.channelName.isNotBlank()) add(topic.channelName)
-                            add("${topic.commentCount} 回复")
-                        }.joinToString(" · "),
-                        style = typography.meta.copy(color = colors.inkMuted),
-                        maxLines = 1,
-                    )
-                }
+                SubscriptionTopicRow(
+                    topic = topic,
+                    capabilities = capabilitiesOf(topic.sourceId),
+                    onClick = onOpen?.let { open -> { open(topic) } },
+                )
             }
             item {
                 when {
@@ -185,5 +175,50 @@ internal fun SubscriptionLibrarySection(
                 }
             }
         }
+    }
+}
+
+/**
+ * One subscription feed row: the topic's own title, then author · board · replies.
+ *
+ * [capabilities] is the source's declaration, not a string test: A岛's author identity is the
+ * hash, and its 无名氏/无标题 payload sentinels map to absent, leaving the honest （无标题）
+ * fallback rather than printing a placeholder as content. No portrait is painted because the
+ * source sends none; the row has no avatar slot to reserve.
+ */
+@Composable
+internal fun SubscriptionTopicRow(
+    topic: Topic,
+    capabilities: SourceCapabilities,
+    onClick: (() -> Unit)?,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val author = topic.author.displayAuthorName(capabilities)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, enabled = onClick != null) {
+                onClick?.invoke()
+            }
+            .padding(horizontal = spacing.s16, vertical = spacing.s8)
+            .testTag("library-subscription-row-${topic.id}"),
+        verticalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        BasicText(
+            text = topic.title.displayTitle(capabilities).ifBlank { "（无标题）" },
+            style = typography.listTitle.copy(color = colors.ink),
+            maxLines = 2,
+        )
+        BasicText(
+            text = buildList {
+                if (author.isNotBlank()) add(author)
+                if (topic.channelName.isNotBlank()) add(topic.channelName)
+                add("${topic.commentCount} 回复")
+            }.joinToString(" · "),
+            style = typography.meta.copy(color = colors.inkMuted),
+            maxLines = 1,
+        )
     }
 }

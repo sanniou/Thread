@@ -71,6 +71,8 @@ internal fun TopicRow(
             onClick = onClick,
             avatarName = hit.authorName.ifBlank { null },
             avatarSource = hit.accent,
+            // A source that sends no portrait (A岛/NMB) keeps the slot, not a disc.
+            showAvatar = hit.showAuthorAvatar,
             badges = {
                 ThreadBadge(
                     text = hit.sourceName,
@@ -146,6 +148,8 @@ internal fun PostRow(
             },
             avatarName = hit.authorName.ifBlank { null },
             avatarSource = hit.accent,
+            // A source that sends no portrait (A岛/NMB) keeps the slot, not a disc.
+            showAvatar = hit.showAuthorAvatar,
             badges = {
                 if (hit.isLocal) {
                     ThreadBadge(text = "本地缓存", tone = ThreadBadgeTone.Neutral)

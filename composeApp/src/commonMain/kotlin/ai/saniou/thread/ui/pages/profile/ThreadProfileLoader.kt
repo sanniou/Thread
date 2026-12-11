@@ -1,5 +1,6 @@
 package ai.saniou.thread.ui.pages.profile
 
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.user.UserProfile
@@ -78,16 +79,26 @@ class ThreadProfileLoader(
             accounts.firstOrNull { it.sourceId == sourceId }
         }
         val source = account?.sourceId ?: sourceId.orEmpty()
+        // The rows' identity dialect is the source's own declaration; resolve it here so the
+        // composable never has to guess from a source id or a literal 无名氏/无标题.
+        val capabilities = connectorRegistry.source(source)?.capabilities
+            ?: SourceCapabilities.Default
         if (account == null && userId == null) {
-            return ThreadProfileDependencies(sourceName = source)
+            return ThreadProfileDependencies(sourceName = source, capabilities = capabilities)
         }
         return try {
-            loadProfile(source = source, account = account, userId = userId)
+            loadProfile(
+                source = source,
+                account = account,
+                userId = userId,
+                capabilities = capabilities,
+            )
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Throwable) {
             ThreadProfileDependencies(
                 sourceName = source,
+                capabilities = capabilities,
                 errorMessage = failure.message?.takeIf { it.isNotBlank() }
                     ?: "读取资料失败，请稍后重试。",
             )
@@ -123,6 +134,7 @@ class ThreadProfileLoader(
         source: String,
         account: Account?,
         userId: String?,
+        capabilities: SourceCapabilities,
     ): ThreadProfileDependencies {
         val ownProfile = userId == null
         val candidates = if (userId != null) {
@@ -194,6 +206,7 @@ class ThreadProfileLoader(
                 activity = actions.orEmpty(),
                 showsActivityTab = actions != null,
                 sourceName = source,
+                capabilities = capabilities,
                 followTarget = if (ownProfile) null else followTarget(source, identity, profile),
                 editSupport = if (ownProfile) {
                     editSupport(source, profile)

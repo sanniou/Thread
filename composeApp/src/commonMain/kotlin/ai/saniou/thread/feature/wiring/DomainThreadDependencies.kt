@@ -437,6 +437,7 @@ class DomainThreadDependencies(
                 watchLevel = window.notificationLevel?.let { level ->
                     ThreadWatchLevel.entries.firstOrNull { it.wire == level.apiValue }
                 },
+                capabilities = capabilities,
             )
         } ?: threadHeaders[topicId]
         reactionPalettes[topicId] = window.validReactions
@@ -486,6 +487,7 @@ class DomainThreadDependencies(
             comments = window.posts,
             now = now,
             variant = variant,
+            capabilities = capabilities,
         )
         if (header == null) threadHeaders[topicId] = resolvedHeader
 
@@ -1408,13 +1410,21 @@ class DomainThreadDependencies(
             page = requestedPage,
         )
         val request = ThreadRequest(topicId = topicId, sourceId = sourceId)
+        val capabilities = resolveThreadCapabilities(sourceId, metadata = null, sourceRepository)
         return result.map { page ->
             val now = nowMs()
-            val authors = page.comments.associate { it.id to it.author.name }
+            val authors = page.comments.associate {
+                it.id to it.author.displayAuthorName(capabilities)
+            }
             val blocked = blockedNestedReplies(page.comments, request)
             NestedRepliesPage(
                 replies = page.comments.map {
-                    it.toNestedReply(now, authors, blockedReason = blocked[it.id])
+                    it.toNestedReply(
+                        now,
+                        authors,
+                        blockedReason = blocked[it.id],
+                        capabilities = capabilities,
+                    )
                 },
                 nextCursor = SubCommentCursor.next(requestedPage, page),
                 // No row total is invented here: the page's own server sub-comment count
@@ -1668,7 +1678,15 @@ class DomainThreadDependencies(
         }.toMap()
         // The header is the only place that knows the board id (a channel-scoped block rule
         // names it), so it must be built and cached before the filter runs.
-        val header = buildThreadHeader(request, metadata, topic, page.items, now, variant)
+        val header = buildThreadHeader(
+            request,
+            metadata,
+            topic,
+            page.items,
+            now,
+            variant,
+            capabilities = capabilities,
+        )
         threadHeaders[request.topicId] = header
         val blockedReasons = blockedComments(page.items, request)
         val replies = page.items

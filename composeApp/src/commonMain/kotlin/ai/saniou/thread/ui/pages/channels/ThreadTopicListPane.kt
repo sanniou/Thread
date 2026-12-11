@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -331,18 +332,23 @@ private fun TopicRow(
                 )
             }
         } else {
-            ThreadAvatar(
-                name = feed.authorName,
-                size = ThreadLayout.avatarSmall,
-                url = feed.authorAvatarUrl,
-            )
+            if (feed.showAuthorAvatar) {
+                ThreadAvatar(
+                    name = feed.authorName,
+                    size = ThreadLayout.avatarSmall,
+                    url = feed.authorAvatarUrl,
+                )
+            } else {
+                // No portrait from this source; the tile slot keeps the title aligned.
+                Spacer(Modifier.size(ThreadLayout.avatarSmall))
+            }
         }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
             BasicText(
-                text = feed.title,
+                text = feed.title.ifBlank { "（无标题）" },
                 style = typography.listTitle.copy(color = colors.ink),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

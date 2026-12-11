@@ -65,6 +65,34 @@ data class SourceCapabilities(
      * reply `No.<id>`, so folding both into one flag would have printed `#<id>` instead.
      */
     val hasPageJump: Boolean = false,
+    /**
+     * The source names an author by its opaque id/hash instead of the display-name field.
+     *
+     * A岛 (NMB) sends `user_hash` plus an optional self-chosen `name` whose blank default is
+     * the literal 无名氏, so printing `name` signs every post with the same placeholder. Tieba
+     * and Discourse carry real display names and keep this false.
+     */
+    val authorIdentityIsId: Boolean = false,
+    /**
+     * The source sends per-author portraits.
+     *
+     * A岛 has no avatar field at all: its reader must not paint an initials disc, because the
+     * disc stands in for an image the source could have sent. Defaults to true for sources
+     * whose profile payload really carries a portrait URL.
+     */
+    val supportsAuthorAvatars: Boolean = true,
+    /**
+     * A post is quoted with the source's own body reference (`>>No.<id>`) instead of an
+     * `@name` mention, because the source has no per-post reply field or mention syntax.
+     */
+    val quotesByReference: Boolean = false,
+    /**
+     * The payload writes the literal 无名氏 / 无标题 when an optional field was left blank.
+     *
+     * The reader hides those sentinels rather than printing them as content; a source that
+     * leaves blank fields empty (Discourse, Tieba) keeps this false.
+     */
+    val usesPlaceholderSentinels: Boolean = false,
     val hasPoll: Boolean = false,        // 是否支持投票
     val hasHotReplies: Boolean = false,  // 是否支持热评
     /** Channel-level sign-in (e.g. Tieba forum sign / mSign). */

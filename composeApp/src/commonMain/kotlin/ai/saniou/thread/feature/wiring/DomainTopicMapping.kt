@@ -1,5 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.feature.channels.ChannelTopic
 import ai.saniou.thread.feature.feed.FeedItem
@@ -10,20 +11,33 @@ import kotlin.time.ExperimentalTime
  * Shared `Topic` → presentation mapping for the aggregated feed and the channel
  * browser. Keeping one function means title fallback, excerpt, author, reply count,
  * tags, link and relative time cannot drift between the two list surfaces.
+ *
+ * The row's identity fields come from the source's own [SourceCapabilities]: a source that
+ * names authors by hash ([SourceCapabilities.authorIdentityIsId]) prints the hash, a source
+ * without portraits ([SourceCapabilities.supportsAuthorAvatars]) hides the disc, and the
+ * payload's blank-field sentinels ([SourceCapabilities.usesPlaceholderSentinels]) are
+ * normalized to absent here so no row prints 无名氏/无标题.
  */
 @OptIn(ExperimentalTime::class)
-internal fun Topic.toFeedItem(nowMs: Long): FeedItem = FeedItem(
+internal fun Topic.toFeedItem(
+    nowMs: Long,
+    capabilities: SourceCapabilities = SourceCapabilities.Default,
+): FeedItem = FeedItem(
     id = "$sourceId:$id",
     sourceId = sourceId,
     sourceName = sourceName,
     channelId = channelId,
     channelName = channelName,
-    title = title ?: content.lineSequence().firstOrNull().orEmpty().take(80),
+    // A sentinel title is "the payload left it blank", not a title the row may print.
+    title = (title ?: content.lineSequence().firstOrNull().orEmpty().take(80))
+        .displayTitle(capabilities),
     excerpt = summary ?: content.replace('\n', ' ').take(120),
-    authorName = author.name,
+    authorName = author.displayAuthorName(capabilities),
     // `Author.avatar` is the source's own portrait URL; a source that reports none keeps
-    // the initials disc instead of a guessed path.
+    // the initials disc instead of a guessed path. `showAuthorAvatar` is the separate
+    // declaration that says whether this source sends portraits at all (NMB does not).
     authorAvatarUrl = author.avatar.orEmpty(),
+    showAuthorAvatar = capabilities.supportsAuthorAvatars,
     replyCount = commentCount,
     replyCountKnown = commentCountKnown,
     timeLabel = if (createdAtKnown) {
@@ -46,8 +60,11 @@ internal fun Topic.toFeedItem(nowMs: Long): FeedItem = FeedItem(
  * the UI reserves the badge for connectors that add it to the domain model.
  */
 @OptIn(ExperimentalTime::class)
-internal fun Topic.toChannelTopic(nowMs: Long): ChannelTopic = ChannelTopic(
+internal fun Topic.toChannelTopic(
+    nowMs: Long,
+    capabilities: SourceCapabilities = SourceCapabilities.Default,
+): ChannelTopic = ChannelTopic(
     topicId = id,
-    feed = toFeedItem(nowMs),
+    feed = toFeedItem(nowMs, capabilities),
     pinned = false,
 )

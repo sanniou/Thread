@@ -6,6 +6,7 @@ import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.data.paging.PagingProfileRegistry
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.domain.model.SearchCapabilities
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.search.GlobalSearchResponse
 import ai.saniou.thread.domain.model.search.GlobalSearchResult
 import ai.saniou.thread.domain.model.search.GlobalSearchType
@@ -75,7 +76,16 @@ class DomainSearchDependencies(
 
     private val mapper = SearchResultMapper(nowMs)
     private val router = SearchSourceRouter(registry)
-    private val local = SearchLocalSource(globalSearch, router, ::localOnlySource, nowMs)
+    private val local = SearchLocalSource(
+        globalSearch = globalSearch,
+        router = router,
+        localOnlySource = ::localOnlySource,
+        nowMs = nowMs,
+        // A cached row prints the same source identity as a live one.
+        capabilitiesOf = { sourceId ->
+            sourceRepository.getSource(sourceId)?.capabilities ?: SourceCapabilities.Default
+        },
+    )
 
     override suspend fun sources(): List<SearchSource> = searchableSources().map { source ->
         val capabilities = source.capabilities.search

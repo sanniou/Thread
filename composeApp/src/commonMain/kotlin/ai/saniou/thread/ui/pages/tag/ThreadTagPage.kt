@@ -237,11 +237,12 @@ fun ThreadTagPage(
         ) {
             items(items, key = { it.id }) { item ->
                 ThreadListRow(
-                    title = item.title,
+                    title = item.title.ifBlank { "（无标题）" },
                     meta = item.metaLine(),
                     onClick = { onOpenTopic(item.sourceId, item) },
                     unread = item.unread,
                     avatarName = item.authorName,
+                    showAvatar = item.showAuthorAvatar,
                     modifier = Modifier
                         .widthIn(max = 960.dp)
                         .testTag(ThreadTagTestTags.row(item.id)),

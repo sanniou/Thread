@@ -1,6 +1,7 @@
 package ai.saniou.thread.feature.wiring
 
 import ai.saniou.coreui.platform.AttachmentPicker
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.TrendParams
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.ForumDetail
@@ -176,7 +177,9 @@ class DomainChannelDependencies(
                 request = request,
             ).map { browsePage ->
                 ChannelTopicPage(
-                    items = browsePage.page.items.map { it.toChannelTopic(nowMs()) },
+                    items = browsePage.page.items.map {
+                        it.toChannelTopic(nowMs(), source.capabilities)
+                    },
                     nextToken = browsePage.page.next,
                     hasMore = browsePage.page.hasMore,
                     totalItems = browsePage.page.totalItems,
@@ -195,7 +198,9 @@ class DomainChannelDependencies(
         )
         return source.getChannelTopicsPage(channelId, request, isTimeline).map { page ->
             ChannelTopicPage(
-                items = page.items.map { topic -> topic.toChannelTopic(nowMs()) },
+                items = page.items.map { topic ->
+                    topic.toChannelTopic(nowMs(), source.capabilities)
+                },
                 nextToken = page.next,
                 hasMore = page.hasMore,
                 totalItems = page.totalItems,
@@ -241,7 +246,9 @@ class DomainChannelDependencies(
         return connector.searchChannelPage(channelId, channelName, query, request)
             .map { page ->
                 ChannelTopicPage(
-                    items = page.items.map { topic -> topic.toChannelTopic(nowMs()) },
+                    items = page.items.map { topic ->
+                        topic.toChannelTopic(nowMs(), source.capabilities)
+                    },
                     nextToken = page.next,
                     hasMore = page.hasMore,
                     totalItems = page.totalItems,
@@ -540,8 +547,10 @@ class DomainChannelDependencies(
             ?: return Result.failure(
                 UnsupportedOperationException("来源 $sourceId 不支持板块详情"),
             )
+        val capabilities = sourceRepository.getSource(sourceId)?.capabilities
+            ?: SourceCapabilities.Default
         return connector.getForumDetail(channelId).map { detail ->
-            detail.toChannelDetail(nowMs())
+            detail.toChannelDetail(nowMs(), capabilities)
         }
     }
 }
@@ -573,7 +582,10 @@ private fun List<Channel>.flattenedChannels(): List<Channel> =
     flatMap { channel -> listOf(channel) + channel.children.flattenedChannels() }
 
 /** Maps the read-only forum payload one-to-one; missing values stay absent. */
-internal fun ForumDetail.toChannelDetail(nowMs: Long): ChannelDetail = ChannelDetail(
+internal fun ForumDetail.toChannelDetail(
+    nowMs: Long,
+    capabilities: SourceCapabilities = SourceCapabilities.Default,
+): ChannelDetail = ChannelDetail(
     channelId = channelId,
     forumName = forumName,
     displayName = displayName,
@@ -586,7 +598,7 @@ internal fun ForumDetail.toChannelDetail(nowMs: Long): ChannelDetail = ChannelDe
     level = level,
     levelName = levelName?.takeIf { it.isNotBlank() },
     members = members.map { it.toChannelMember() },
-    threads = threads.map { it.toChannelTopic(nowMs) },
+    threads = threads.map { it.toChannelTopic(nowMs, capabilities) },
 )
 
 internal fun ForumMember.toChannelMember(): ChannelMember = ChannelMember(

@@ -88,12 +88,18 @@ internal fun PostHeader(
         horizontalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
         if (!immersive) {
-            ThreadAvatar(
-                name = post.authorName,
-                size = ThreadAvatarSize.Md,
-                source = if (post.kind == PostKind.Original) header?.accent else null,
-                contentDescription = "${post.authorName} 的头像",
-            )
+            // A source without portraits (NMB) keeps the text column on the same gutter
+            // without painting an initials disc the payload never backed.
+            if (state.dialect.supportsAuthorAvatars) {
+                ThreadAvatar(
+                    name = post.authorName,
+                    size = ThreadAvatarSize.Md,
+                    source = if (post.kind == PostKind.Original) header?.accent else null,
+                    contentDescription = "${post.authorName} 的头像",
+                )
+            } else {
+                Spacer(Modifier.width(ThreadAvatarSize.Md.size))
+            }
         }
         Column(
             modifier = Modifier.weight(1f),

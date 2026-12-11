@@ -16,6 +16,7 @@ import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
@@ -52,6 +53,11 @@ import kotlinx.coroutines.supervisorScope
 class SourceSearchConnector(
     val sourceId: String,
     val connector: ForumSearchConnector,
+    /**
+     * The source's own declarations, so its result rows print the same identity the rest
+     * of the app does (NMB = author hash, no portrait disc, no 无名氏/无标题 sentinels).
+     */
+    val capabilities: SourceCapabilities = SourceCapabilities.Default,
 )
 
 /**
@@ -154,6 +160,7 @@ fun ThreadSearchPage(
                     entry to searchSource(
                         entry = entry,
                         sourceName = dependencies.sourceLabel(entry.sourceId),
+                        capabilities = entry.capabilities,
                         query = normalized,
                         tab = targetTab,
                         nowMs = nowMs,

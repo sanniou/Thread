@@ -292,6 +292,7 @@ internal fun ReaderFloors(
                     identityLabel = post.postLabel
                         ?: post.floor?.takeIf { it > 0 }?.let { "#$it" },
                     canReply = state.canCompose,
+                    showsAuthorAvatar = state.dialect.supportsAuthorAvatars,
                     supportsPollVoting = state.dialect.supportsPollVoting,
                     supportsReport = state.dialect.supportsReport,
                     supportsNestedActions = state.dialect.supportsNestedActions,

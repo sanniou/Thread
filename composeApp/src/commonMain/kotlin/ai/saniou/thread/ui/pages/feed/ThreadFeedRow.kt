@@ -15,9 +15,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -106,18 +108,23 @@ internal fun ThreadFeedRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s12),
     ) {
-        ThreadAvatar(
-            name = item.authorName,
-            size = ThreadLayout.avatarSmall,
-            url = item.authorAvatarUrl,
-            contentDescription = item.authorName.takeIf { it.isNotBlank() }?.let { "作者 $it" },
-        )
+        if (item.showAuthorAvatar) {
+            ThreadAvatar(
+                name = item.authorName,
+                size = ThreadLayout.avatarSmall,
+                url = item.authorAvatarUrl,
+                contentDescription = item.authorName.takeIf { it.isNotBlank() }?.let { "作者 $it" },
+            )
+        } else {
+            // No portrait from this source; keep the title's left edge aligned.
+            Spacer(Modifier.size(ThreadLayout.avatarSmall))
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
             BasicText(
-                text = item.title,
+                text = item.title.ifBlank { "（无标题）" },
                 style = typography.bodyStrong.copy(
                     // Unread rows keep full ink; a read row steps down, the dot is the badge.
                     color = if (item.unread) colors.ink else colors.inkSecondary,
@@ -160,8 +167,12 @@ internal fun ThreadFeedRow(
 /**
  * `channel · time · N 回复`, with the reply count replaced by the source's own heat label when
  * the read did not carry a count (trend rows). Never a computed or placeholder number.
+ *
+ * A row that paints no portrait (A岛/NMB) has no other place to name its author, so the
+ * display identity leads the line; a portrait row keeps the author on the avatar only.
  */
 internal fun feedRowMetaThread(item: FeedItem): String = listOfNotNull(
+    item.authorName.takeIf { it.isNotBlank() && !item.showAuthorAvatar },
     item.channelName.takeIf { it.isNotBlank() },
     item.timeLabel.takeIf { it.isNotBlank() },
     if (item.replyCountKnown) {

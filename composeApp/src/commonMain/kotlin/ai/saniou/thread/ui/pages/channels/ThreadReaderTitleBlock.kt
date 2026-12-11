@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -146,11 +147,18 @@ internal fun ReaderTitleBlock(
                 )
             }
         }
-        BasicText(
-            text = header.title.ifBlank { "无标题主题" },
-            style = typography.display.copy(color = colors.ink),
-            modifier = Modifier.widthIn(max = measure),
-        )
+        // A placeholder title (NMB 无标题) maps to empty; printing a stand-in would be a
+        // fabricated title the source did not send.
+        val titleText = header.title.ifBlank {
+            if (state.dialect.usesPlaceholderSentinels) null else "无标题主题"
+        }
+        if (titleText != null) {
+            BasicText(
+                text = titleText,
+                style = typography.display.copy(color = colors.ink),
+                modifier = Modifier.widthIn(max = measure),
+            )
+        }
         // Byline row: real avatar, name, the source's own time, then the action capsules on
         // the right — the board keeps the counts next to the author, not next to the title.
         Row(
@@ -158,19 +166,24 @@ internal fun ReaderTitleBlock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s12),
         ) {
-            ThreadAvatar(
-                name = header.authorName,
-                size = ThreadLayout.avatarMedium,
-                url = header.authorAvatarUrl,
-                modifier = if (authorProfileClick != null) {
-                    Modifier
-                        .clip(RoundedCornerShape(ThreadTheme.radius.full))
-                        .clickable(role = Role.Button, onClick = authorProfileClick)
-                        .semantics { contentDescription = "打开 ${header.authorName} 的用户主页" }
-                } else {
-                    Modifier
-                },
-            )
+            if (state.dialect.supportsAuthorAvatars) {
+                ThreadAvatar(
+                    name = header.authorName,
+                    size = ThreadLayout.avatarMedium,
+                    url = header.authorAvatarUrl,
+                    modifier = if (authorProfileClick != null) {
+                        Modifier
+                            .clip(RoundedCornerShape(ThreadTheme.radius.full))
+                            .clickable(role = Role.Button, onClick = authorProfileClick)
+                            .semantics { contentDescription = "打开 ${header.authorName} 的用户主页" }
+                    } else {
+                        Modifier
+                    },
+                )
+            } else {
+                // Keep the byline on the same gutter where the absent portrait sits.
+                Spacer(modifier = Modifier.width(ThreadLayout.avatarMedium))
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(spacing.s2),

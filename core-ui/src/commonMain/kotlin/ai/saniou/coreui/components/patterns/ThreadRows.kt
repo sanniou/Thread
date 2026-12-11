@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -102,6 +104,14 @@ fun ThreadListRow(
     avatar: (@Composable () -> Unit)? = null,
     avatarName: String? = null,
     avatarSource: ThreadSource? = null,
+    /**
+     * Whether the row paints the avatar it was given.
+     *
+     * A source that sends no portrait (A岛/NMB) passes `false`: the row reserves the avatar
+     * slot so the title keeps its alignment but paints no initials disc, which would stand in
+     * for an image the source never sends.
+     */
+    showAvatar: Boolean = true,
     badges: (@Composable RowScope.() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
     hoverActions: (@Composable RowScope.() -> Unit)? = null,
@@ -235,11 +245,16 @@ fun ThreadListRow(
         if (avatar != null) {
             avatar()
         } else if (avatarName != null) {
-            ThreadAvatar(
-                name = avatarName,
-                size = if (window.isPhone) ThreadAvatarSize.Xs else ThreadAvatarSize.Sm,
-                source = avatarSource,
-            )
+            val avatarSize = if (window.isPhone) ThreadAvatarSize.Xs else ThreadAvatarSize.Sm
+            if (showAvatar) {
+                ThreadAvatar(
+                    name = avatarName,
+                    size = avatarSize,
+                    source = avatarSource,
+                )
+            } else {
+                Spacer(Modifier.size(avatarSize.size))
+            }
         }
 
         Column(

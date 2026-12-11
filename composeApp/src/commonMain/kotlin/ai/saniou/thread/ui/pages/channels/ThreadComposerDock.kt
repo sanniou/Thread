@@ -103,13 +103,17 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.s6),
             ) {
-                if (composer.replyToName != null) {
+                // A reference dialect (NMB) quotes with `>>No.<id>` in the body: its chip names
+                // that reference instead of an `@name` the source never addresses.
+                val targetChip = composer.replyToName?.let { "回复 @$it" }
+                    ?: composer.quoteLabel?.takeIf { dialect.quotesByReference }
+                if (targetChip != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing.s8),
                     ) {
                         BasicText(
-                            text = "回复 @${composer.replyToName}",
+                            text = targetChip,
                             style = typography.meta.copy(color = colors.accent),
                             modifier = Modifier.weight(1f),
                             maxLines = 1,

@@ -72,6 +72,13 @@ internal fun PostFloor(
      */
     identityLabel: String? = post.postLabel
         ?: post.floor?.takeIf { it > 0 }?.let { "#$it" },
+    /**
+     * Whether this source paints an author portrait.
+     *
+     * A source without portrait URLs (NMB) keeps the text column on the same gutter but draws
+     * no initials disc: the disc would be an image stand-in the payload never backed.
+     */
+    showsAuthorAvatar: Boolean = true,
     /** True when the dialect has a reply endpoint; hides the per-floor 回复 glyph otherwise. */
     canReply: Boolean = false,
     /** The dialect's poll-vote capability; false renders the poll read-only. */
@@ -141,12 +148,18 @@ internal fun PostFloor(
         // The board gives every floor its author avatar; the OP's is the same size as a
         // reply's, because the title block already carries the larger byline. Avatar and
         // name both open the author's real profile on this source when the host wired it.
-        AuthorAvatar(
-            name = post.authorName,
-            avatarUrl = post.authorAvatarUrl,
-            authorId = post.authorId,
-            onOpenProfile = onOpenProfile,
-        )
+        if (showsAuthorAvatar) {
+            AuthorAvatar(
+                name = post.authorName,
+                avatarUrl = post.authorAvatarUrl,
+                authorId = post.authorId,
+                onOpenProfile = onOpenProfile,
+                modifier = Modifier.testTag(ThreadPostAvatarTag),
+            )
+        } else {
+            // Keep the body column aligned where the absent portrait would have been.
+            Spacer(modifier = Modifier.width(ThreadLayout.avatarSmall))
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s8),
@@ -276,6 +289,9 @@ internal fun PostFloor(
         }
     }
 }
+
+/** Tag of a floor's author portrait, so a test can prove a portrait-less source draws none. */
+const val ThreadPostAvatarTag: String = "thread-post-author-avatar"
 
 /** Fixed width of the floor-number gutter, before the avatar. */
 internal val ThreadFloorGutter: androidx.compose.ui.unit.Dp = 32.dp

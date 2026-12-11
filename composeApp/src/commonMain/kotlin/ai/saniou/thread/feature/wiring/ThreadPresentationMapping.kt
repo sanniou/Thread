@@ -1,6 +1,7 @@
 package ai.saniou.thread.feature.wiring
 
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Poll
 import ai.saniou.thread.domain.model.forum.PostBoost
@@ -31,6 +32,46 @@ import ai.saniou.thread.feature.thread.ThreadVariant
 import ai.saniou.thread.feature.thread.ThreadWatchLevel
 import kotlin.time.ExperimentalTime
 
+/** The payload's blank-field sentinels; they are not content the reader may print. */
+private const val AnonymousNameSentinel = "无名氏"
+private const val UntitledSentinel = "无标题"
+
+/**
+ * The author line a source's own client prints.
+ *
+ * A source that identifies authors by the opaque hash ([SourceCapabilities.authorIdentityIsId])
+ * uses the id; its `name` is only the optional alias whose blank default is 无名氏, so the
+ * name is only a fallback for a payload that carried no hash at all.
+ */
+internal fun Author.displayAuthorName(capabilities: SourceCapabilities): String =
+    if (capabilities.authorIdentityIsId) {
+        id.ifBlank { name.takeUnless { it == AnonymousNameSentinel }.orEmpty() }
+    } else {
+        name
+    }
+
+/**
+ * A cached row's author text (a raw string, not an [Author]); 无名氏 is absence, not a name.
+ */
+internal fun String?.displayAuthorText(capabilities: SourceCapabilities): String =
+    if (capabilities.usesPlaceholderSentinels && this == AnonymousNameSentinel) "" else orEmpty()
+
+/** The topic title, with a source's 无标题 sentinel treated as "no title". */
+internal fun String?.displayTitle(capabilities: SourceCapabilities): String = when {
+    this == null -> ""
+    capabilities.usesPlaceholderSentinels && this == UntitledSentinel -> ""
+    else -> this
+}
+
+/**
+ * The source addresses posts by an ordinal floor (`#12`), not by their own post id.
+ *
+ * A source with neither a floor jump nor a post window (NMB) keeps `floor` at the "no
+ * ordinal" sentinel and carries its own `No.<id>` reference instead.
+ */
+internal val SourceCapabilities.hasOrdinalFloors: Boolean
+    get() = hasJumpPage || supportsTopicWindow
+
 /**
  * Capability source of one thread: the metadata the connector returned wins, then
  * the registry descriptor, then the conservative default.
@@ -57,9 +98,12 @@ internal fun buildThreadHeader(
     assignment: TopicAssignment? = null,
     /** Server subscription level (`notification_level`); null when the payload omits it. */
     watchLevel: ThreadWatchLevel? = null,
+    /** Source capabilities of this thread; decides the author/title dialect. */
+    capabilities: SourceCapabilities = SourceCapabilities.Default,
 ): ThreadHeader {
     val sourceName = topic?.sourceName ?: metadata?.sourceName ?: request.sourceId
     val createdAt = topic?.createdAt
+    val author = topic?.author ?: metadata?.author
     // The board's cover band is only ever the topic's own first image; a cached metadata
     // payload carries no images at all, so its absence stays blank instead of fabricated.
     val coverUrl = topic?.images?.firstOrNull()?.originalUrl?.takeIf { it.isNotBlank() }.orEmpty()
@@ -70,10 +114,10 @@ internal fun buildThreadHeader(
         accent = SourceIdentityTable.accentFor(request.sourceId),
         channelId = topic?.channelId ?: metadata?.channelId.orEmpty(),
         channelName = topic?.channelName ?: metadata?.channelName.orEmpty(),
-        title = metadata?.title ?: topic?.title.orEmpty(),
-        authorName = topic?.author?.name ?: metadata?.author?.name.orEmpty(),
-        authorId = (topic?.author ?: metadata?.author)?.id.orEmpty(),
-        authorAvatarUrl = (topic?.author ?: metadata?.author)?.avatar.orEmpty(),
+        title = (metadata?.title ?: topic?.title).displayTitle(capabilities),
+        authorName = author?.displayAuthorName(capabilities).orEmpty(),
+        authorId = author?.id.orEmpty(),
+        authorAvatarUrl = author?.avatar.orEmpty(),
         coverUrl = coverUrl,
         replyCount = metadata?.commentCount ?: topic?.commentCount ?: comments.size.toLong(),
         lastReplyLabel = comments.maxByOrNull { it.floor }
@@ -139,12 +183,14 @@ internal fun Topic.toOriginalPost(
         id = "op-${id}",
         topicId = id,
         kind = PostKind.Original,
-        floor = 1,
+        // A source whose replies are addressed by post id (NMB) has no ordinal floor: the OP
+        // is its own `No.<id>` reference, so `#1` is never invented for it.
+        floor = if (capabilities.hasOrdinalFloors) 1 else 0,
         serverPostId = originalPostId ?: id,
         version = extras.version,
         canViewEditHistory = capabilities.supportsPostRevisions && extras.canViewEditHistory,
         authorId = author.id,
-        authorName = author.name,
+        authorName = author.displayAuthorName(capabilities),
         authorAvatarUrl = author.avatar.orEmpty(),
         identityBadges = badges,
         timeLabel = relativeTimeLabel(now, createdAt.toEpochMilliseconds()),
@@ -184,6 +230,9 @@ internal fun Topic.toOriginalPost(
         canDelete = currentUserId != null && currentUserId == author.id &&
             capabilities.supportsPostDeletion,
         link = sourceUrl,
+        // The reference is the source's own (`No.<topic id>`); floor sources carry no label
+        // and keep their ordinal `#1`.
+        postLabel = if (capabilities.hasOrdinalFloors) null else "No.$id",
     )
 }
 
@@ -215,7 +264,7 @@ internal fun Comment.toReplyPost(
     val quote = replyToId?.let { targetId -> byId[targetId] }?.let { target ->
         PostQuote(
             postId = target.id,
-            authorName = target.author.name,
+            authorName = target.author.displayAuthorName(capabilities),
             excerpt = target.content.take(160),
             // A source that names posts without floors (NMB) supplies its own `No.<id>`;
             // printing `#0` for it would be a fabricated floor.
@@ -230,7 +279,7 @@ internal fun Comment.toReplyPost(
     val nested = subCommentsPreview.map { reply ->
         ThreadNestedReply(
             id = reply.id,
-            authorName = reply.author.name,
+            authorName = reply.author.displayAuthorName(capabilities),
             body = reply.content,
             floor = reply.floor,
             timeLabel = relativeTimeLabel(now, reply.createdAt.toEpochMilliseconds()),
@@ -256,7 +305,7 @@ internal fun Comment.toReplyPost(
         version = extras.version,
         canViewEditHistory = capabilities.supportsPostRevisions && extras.canViewEditHistory,
         authorId = author.id,
-        authorName = author.name,
+        authorName = author.displayAuthorName(capabilities),
         authorAvatarUrl = author.avatar.orEmpty(),
         identityBadges = badges,
         timeLabel = relativeTimeLabel(now, createdAt.toEpochMilliseconds()),
@@ -319,9 +368,11 @@ internal fun Comment.toNestedReply(
     now: Long,
     authorById: Map<String, String> = emptyMap(),
     blockedReason: String? = null,
+    /** Source capabilities of this thread; decides the author-name dialect. */
+    capabilities: SourceCapabilities = SourceCapabilities.Default,
 ): ThreadNestedReply = ThreadNestedReply(
     id = id,
-    authorName = author.name,
+    authorName = author.displayAuthorName(capabilities),
     authorAvatarUrl = author.avatar.orEmpty(),
     body = content,
     floor = floor,

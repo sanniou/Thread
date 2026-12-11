@@ -11,6 +11,7 @@ import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.model.forum.Topic
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +68,15 @@ class ThreadHomeDependencies(
     val inboxRepository: InboxRepository,
     /** Aggregated forum feed; null keeps Home on the local sections only. */
     val sourceRepository: SourceRepository? = null,
+    /**
+     * The source's own declarations, so a recommended row prints the same identity the
+     * reader does (NMB = author hash, no portrait disc, no 无名氏/无标题 sentinels).
+     *
+     * Kept as a lookup rather than re-derived from a source id: the feed's rows carry the
+     * source they came from, and the repository is the only object that knows its
+     * capabilities.
+     */
+    val capabilitiesOf: (String) -> SourceCapabilities = { SourceCapabilities.Default },
     val onOpenDestination: (ThreadDestination) -> Unit,
     val onOpenSearch: (() -> Unit)? = null,
     /**
@@ -143,7 +154,7 @@ fun ThreadHomePage(
     var shownBatch by remember { mutableStateOf<List<String>>(emptyList()) }
     // The last successful aggregate batch survives an offline switch; this is the cached
     // content the reader sees instead of a skeleton.
-    var cachedTopics by remember { mutableStateOf<List<Topic>>(emptyList()) }
+    var cachedTopics by remember { mutableStateOf<List<HomeTopic>>(emptyList()) }
     val recommended by produceState(
         initialValue = HomeTopics(),
         dependencies.sourceRepository,
@@ -163,15 +174,19 @@ fun ThreadHomePage(
         val repository = dependencies.sourceRepository ?: return@produceState
         val requested = batchPage
         var served = requested
-        var read = readTopics { repository.getAggregatedFeed(page = requested) }
+        var read = readTopics(dependencies.capabilitiesOf) {
+            repository.getAggregatedFeed(page = requested)
+        }
         // An empty page past the first wraps to page 1: the reader keeps a carousel instead
         // of an empty hero, and page 1 is a page the repository really answered.
         if (read.error == null && requested > 1 && read.topics.isEmpty()) {
             served = 1
-            read = readTopics { repository.getAggregatedFeed(page = 1) }
+            read = readTopics(dependencies.capabilitiesOf) {
+                repository.getAggregatedFeed(page = 1)
+            }
         }
         batchLoading = false
-        val keys = read.topics.map { "${it.sourceId}:${it.id}" }
+        val keys = read.topics.map { "${it.topic.sourceId}:${it.topic.id}" }
         noMoreBatches = read.error == null &&
             (keys.isEmpty() || keys == shownBatch || !read.hasMore)
         if (keys.isNotEmpty()) {
@@ -195,7 +210,7 @@ fun ThreadHomePage(
                 return@produceState
             }
             val repository = dependencies.sourceRepository ?: return@produceState
-            value = readTopics {
+            value = readTopics(dependencies.capabilitiesOf) {
                 repository.getAggregatedFeedFiltered(page = 1, filter = FeedFilter.HOT)
             }
         }
@@ -298,7 +313,7 @@ private fun HomeMainColumn(
     tab: HomeTab,
     onSelectTab: (HomeTab) -> Unit,
     topics: HomeTopics,
-    heroTopics: List<Topic>,
+    heroTopics: List<HomeTopic>,
     shuffling: Boolean,
     noMoreBatches: Boolean,
     onShuffle: (() -> Unit)?,
@@ -342,6 +357,7 @@ private fun HomeMainColumn(
         item {
             ContinueReadingGrid(
                 items = recent,
+                capabilitiesOf = dependencies.capabilitiesOf,
                 // A stored forum topic opens in the reader; anything else (an article, a
                 // reply row) has no reader route here, so it lands on the shelf that holds it.
                 onOpen = { item ->
@@ -395,10 +411,15 @@ private fun HomeMainColumn(
             }
 
             else -> items(topics.topics.size) { index ->
-                val topic = topics.topics[index]
+                val row = topics.topics[index]
+                val topic = row.topic
                 ThreadRow(
-                    title = topic.title?.takeIf { it.isNotBlank() } ?: "（无标题）",
+                    title = row.title.ifBlank { "（无标题）" },
                     meta = buildString {
+                        // No portrait → the hash is the only place this row can name its author.
+                        if (!row.showAuthorAvatar && row.authorName.isNotBlank()) {
+                            append(row.authorName).append(" · ")
+                        }
                         append(topic.sourceName)
                         if (topic.commentCountKnown) append(" · ${topic.commentCount} 回复")
                         val ago = relativeTimeLabel(
@@ -408,11 +429,16 @@ private fun HomeMainColumn(
                         if (!ago.isNullOrBlank()) append(" · $ago")
                     },
                     leading = {
-                        ThreadAvatar(
-                            name = topic.author.name,
-                            size = 32.dp,
-                            url = topic.author.avatar,
-                        )
+                        if (row.showAuthorAvatar) {
+                            ThreadAvatar(
+                                name = row.authorName,
+                                size = 32.dp,
+                                url = row.authorAvatarUrl,
+                            )
+                        } else {
+                            // No portrait from this source; keep the title's left edge stable.
+                            Spacer(Modifier.size(32.dp))
+                        }
                     },
                     onClick = {
                         val open = dependencies.onOpenTopic

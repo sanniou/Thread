@@ -2,6 +2,7 @@ package ai.saniou.thread.ui.pages.profile
 
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
 import ai.saniou.thread.domain.model.bookmark.BookmarkableType
 import ai.saniou.thread.domain.model.forum.Comment
@@ -9,6 +10,7 @@ import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.UserActionItem
 import ai.saniou.thread.feature.format.compactCountLabel
 import ai.saniou.thread.feature.format.relativeTimeLabel
+import ai.saniou.thread.feature.wiring.displayTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -92,6 +94,24 @@ internal fun replyMeta(reply: Comment, sourceName: String, nowMs: Long): String 
 
 internal fun replyTitle(reply: Comment): String =
     if (reply.floor > 0) "回复 #${reply.floor}" else "（回复）"
+
+/**
+ * A profile topic's title, with the payload's 无标题 sentinel treated as absent.
+ *
+ * The page keeps its own honest （无标题） fallback for a title that is genuinely blank;
+ * the sentinel is not a title the row may print.
+ */
+internal fun profileTopicTitle(topic: Topic, capabilities: SourceCapabilities): String =
+    topic.title.displayTitle(capabilities).ifBlank { "（无标题）" }
+
+/**
+ * A profile reply's title: a sentinel title falls through to the floor's own reference.
+ *
+ * A岛 replies carry no ordinal floor, so [replyTitle] keeps its （回复） fallback instead
+ * of inventing `#0`.
+ */
+internal fun profileReplyTitle(reply: Comment, capabilities: SourceCapabilities): String =
+    reply.title.displayTitle(capabilities).ifBlank { replyTitle(reply) }
 
 internal fun bookmarkTitle(entry: BookmarkEntry): String =
     entry.title?.takeIf { it.isNotBlank() }

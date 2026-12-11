@@ -6,6 +6,7 @@ import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.history.HistoryArticle
 import ai.saniou.thread.domain.model.history.HistoryItem
@@ -13,6 +14,8 @@ import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.feature.format.relativeTimeLabel
+import ai.saniou.thread.feature.wiring.displayTitle
+import ai.saniou.thread.feature.wiring.sourceIdOrEmpty
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -51,15 +54,12 @@ private val thumbHeight = 40.dp
 @Composable
 internal fun HistoryLibraryRow(
     item: HistoryItem,
+    capabilities: SourceCapabilities,
     sourceLabel: (String) -> String?,
     nowMs: Long,
     onClick: (() -> Unit)?,
 ) {
-    val sourceId = when (item) {
-        is HistoryPost -> item.post.sourceId
-        is HistoryArticle -> item.article.feedSourceId
-        is HistoryReply -> item.sourceId
-    }
+    val sourceId = item.sourceIdOrEmpty()
     val article = item as? HistoryArticle
     val sourceName = sourceLabel(sourceId)
         ?: article?.let { entry ->
@@ -96,7 +96,7 @@ internal fun HistoryLibraryRow(
         is HistoryArticle -> null
     }
     LibraryContentRow(
-        title = historyTitle(item),
+        title = historyTitle(item, capabilities),
         sourceName = sourceName,
         excerpt = excerpt,
         timeLabel = relativeTimeLabel(nowMs, item.accessTime.toEpochMilliseconds()),
@@ -316,10 +316,10 @@ private fun LibraryContentRow(
     }
 }
 
-private fun historyTitle(item: HistoryItem): String = when (item) {
-    is HistoryPost -> item.post.title?.takeIf { it.isNotBlank() } ?: "（无标题）"
-    is HistoryArticle -> item.article.title.takeIf { it.isNotBlank() } ?: "（无标题）"
-    is HistoryReply -> item.topicTitle.takeIf { it.isNotBlank() } ?: "（回复）"
+private fun historyTitle(item: HistoryItem, capabilities: SourceCapabilities): String = when (item) {
+    is HistoryPost -> item.displayTitle(capabilities).ifBlank { "（无标题）" }
+    is HistoryArticle -> item.displayTitle(capabilities).ifBlank { "（无标题）" }
+    is HistoryReply -> item.displayTitle(capabilities).ifBlank { "（回复）" }
 }
 
 /** Markup payloads are reduced to one readable line, never rendered as tags. */

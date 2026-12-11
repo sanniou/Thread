@@ -2,6 +2,7 @@
 
 package ai.saniou.thread.feature.wiring
 
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.search.GlobalSearchResponse
 import ai.saniou.thread.domain.model.search.GlobalSearchType
 import ai.saniou.thread.domain.model.search.SearchMode
@@ -33,6 +34,11 @@ internal class SearchLocalSource(
     private val router: SearchSourceRouter,
     private val localOnlySource: (String?) -> Source?,
     private val nowMs: () -> Long,
+    /**
+     * The source's own declarations, so a cached row prints the same dialect as a live one
+     * (A岛/NMB hides the 无名氏/无标题 sentinels and paints no avatar disc).
+     */
+    private val capabilitiesOf: (String) -> SourceCapabilities = { SourceCapabilities.Default },
 ) {
     private val mapper = SearchResultMapper(nowMs)
 
@@ -102,11 +108,11 @@ internal class SearchLocalSource(
                 topics = scoped
                     .filter { it.type == GlobalSearchType.TOPIC }
                     .take(LOCAL_PAGE_SIZE)
-                    .map { it.toLocalTopic(nowMs()) },
+                    .map { it.toLocalTopic(nowMs(), capabilitiesOf(it.sourceId)) },
                 posts = scoped
                     .filter { it.type == GlobalSearchType.COMMENT }
                     .take(LOCAL_PAGE_SIZE)
-                    .map { it.toLocalPost(nowMs()) },
+                    .map { it.toLocalPost(nowMs(), capabilitiesOf(it.sourceId)) },
                 // The cache has no paging contract: the repository returns the newest N per
                 // type, so there is honestly no continuation to offer.
                 tokens = emptyMap(),

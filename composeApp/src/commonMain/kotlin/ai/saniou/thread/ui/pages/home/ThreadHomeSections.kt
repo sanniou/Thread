@@ -5,6 +5,7 @@ import ai.saniou.coreui.design.primitives.ThreadImagePhase
 import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadRow
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.history.HistoryArticle
@@ -12,6 +13,8 @@ import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.feature.format.relativeTimeLabel
+import ai.saniou.thread.feature.wiring.displayTitle
+import ai.saniou.thread.feature.wiring.sourceIdOrEmpty
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -49,6 +53,7 @@ import kotlin.time.Clock
 @Composable
 internal fun ContinueReadingGrid(
     items: List<HistoryItem>,
+    capabilitiesOf: (String) -> SourceCapabilities = { SourceCapabilities.Default },
     onOpen: (HistoryItem) -> Unit,
 ) {
     val spacing = ThreadTheme.spacing
@@ -69,6 +74,7 @@ internal fun ContinueReadingGrid(
                 rowItems.forEach { item ->
                     ContinueTile(
                         item = item,
+                        capabilities = capabilitiesOf(item.sourceIdOrEmpty()),
                         nowMs = nowMs,
                         onClick = { onOpen(item) },
                         modifier = Modifier.weight(1f),
@@ -85,6 +91,7 @@ internal fun ContinueReadingGrid(
 @Composable
 private fun ContinueTile(
     item: HistoryItem,
+    capabilities: SourceCapabilities,
     nowMs: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -105,7 +112,7 @@ private fun ContinueTile(
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
             BasicText(
-                text = item.homeTitle(),
+                text = item.homeTitle(capabilities),
                 style = typography.bodyStrong.copy(color = colors.ink),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -138,7 +145,7 @@ private fun ContinueTile(
             },
         )
         BasicText(
-            text = item.homeTitle(),
+            text = item.homeTitle(capabilities),
             style = typography.bodyStrong.copy(color = colors.ink),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -162,11 +169,9 @@ internal fun HistoryItem.coverUrl(): String? = when (this) {
 }
 
 /** A one-line home title; replies fall back to their topic title. */
-internal fun HistoryItem.homeTitle(): String = when (this) {
-    is HistoryPost -> post.title?.takeIf { it.isNotBlank() } ?: "（无标题）"
-    is HistoryArticle -> article.title.takeIf { it.isNotBlank() } ?: "（无标题）"
-    is HistoryReply -> topicTitle.takeIf { it.isNotBlank() } ?: "（无标题）"
-}
+internal fun HistoryItem.homeTitle(
+    capabilities: SourceCapabilities = SourceCapabilities.Default,
+): String = displayTitle(capabilities).ifBlank { "（无标题）" }
 
 /**
  * Right rail at ≥1180dp: real recommended topics, then 推荐关注 only when a source really
@@ -179,7 +184,7 @@ internal fun HistoryItem.homeTitle(): String = when (this) {
  */
 @Composable
 internal fun HomeRail(
-    topics: List<Topic>,
+    topics: List<HomeTopic>,
     suggestions: List<Channel>,
     onOpenTopic: ((Topic) -> Unit)?,
     onOpenChannel: ((Channel) -> Unit)?,
@@ -210,19 +215,29 @@ internal fun HomeRail(
             }
         } else {
             items(topics.size) { index ->
-                val topic = topics[index]
+                val row = topics[index]
+                val topic = row.topic
                 ThreadRow(
-                    title = topic.title?.takeIf { it.isNotBlank() } ?: "（无标题）",
+                    title = row.title.ifBlank { "（无标题）" },
                     meta = buildString {
+                        // No portrait → the hash is the only place this row can name its author.
+                        if (!row.showAuthorAvatar && row.authorName.isNotBlank()) {
+                            append(row.authorName).append(" · ")
+                        }
                         append(topic.sourceName)
                         if (topic.commentCountKnown) append(" · ${topic.commentCount} 回复")
                     },
                     leading = {
-                        ThreadAvatar(
-                            name = topic.author.name,
-                            size = 28.dp,
-                            url = topic.author.avatar,
-                        )
+                        if (row.showAuthorAvatar) {
+                            ThreadAvatar(
+                                name = row.authorName,
+                                size = 28.dp,
+                                url = row.authorAvatarUrl,
+                            )
+                        } else {
+                            // No portrait from this source; keep the title's left edge stable.
+                            Spacer(Modifier.size(28.dp))
+                        }
                     },
                     onClick = onOpenTopic?.let { open -> { open(topic) } },
                 )

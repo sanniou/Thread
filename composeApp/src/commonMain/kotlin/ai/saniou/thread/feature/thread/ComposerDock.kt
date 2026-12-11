@@ -269,11 +269,17 @@ internal fun ComposerDock(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s3),
             ) {
-                ThreadAvatar(
-                    name = composer.replyToName ?: "我",
-                    size = ThreadAvatarSize.Sm,
-                    contentDescription = null,
-                )
+                // A source without portraits keeps the text column aligned where the disc
+                // would have been; it must not paint an initials stand-in the source never sent.
+                if (dialect.supportsAuthorAvatars) {
+                    ThreadAvatar(
+                        name = composer.replyToName ?: "我",
+                        size = ThreadAvatarSize.Sm,
+                        contentDescription = null,
+                    )
+                } else {
+                    Spacer(Modifier.width(ThreadAvatarSize.Sm.size))
+                }
                 if (composer.previewOpen) {
                     Column(
                         modifier = Modifier

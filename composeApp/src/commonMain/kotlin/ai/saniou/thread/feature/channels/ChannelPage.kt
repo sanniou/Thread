@@ -696,14 +696,22 @@ internal fun ChannelTopicRow(
     val typography = ThreadTheme.typography
     val colors = ThreadTheme.colors
     val feed = topic.feed
-    val meta = feed.excerpt.ifBlank {
-        listOf(feed.authorName, feed.channelName)
+    // A title the payload left blank stays absent in the model; the row owns the honest
+    // fallback so a channel row never prints the 无标题 sentinel.
+    val title = feed.title.ifBlank { "（无标题）" }
+    val body = feed.excerpt.ifBlank {
+        listOf(feed.channelName)
             .filter { it.isNotBlank() }
             .joinToString(" · ")
     }
+    // The disc is not the name: every row names its author here, portrait or not.
+    val meta = listOfNotNull(
+        feed.authorName.takeIf { it.isNotBlank() },
+        body.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
 
     ThreadListRow(
-        title = feed.title,
+        title = title,
         meta = meta,
         onClick = onClick,
         modifier = Modifier.testTag("channel-topic-${feed.id}"),
@@ -713,6 +721,7 @@ internal fun ChannelTopicRow(
         ),
         avatarName = feed.authorName.ifBlank { null },
         avatarSource = state.selectedSource?.accent,
+        showAvatar = feed.showAuthorAvatar,
         minHeight = if (ThreadTheme.window.isPhone) 72.dp else 76.dp,
         badges = {
             if (topic.pinned) {
@@ -739,7 +748,7 @@ internal fun ChannelTopicRow(
                 )
             }
         },
-        contentDescription = "主题：${feed.title}",
+        contentDescription = "主题：$title",
     )
 }
 
