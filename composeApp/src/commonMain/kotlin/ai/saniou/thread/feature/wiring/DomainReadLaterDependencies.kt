@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.ReadLaterRepository

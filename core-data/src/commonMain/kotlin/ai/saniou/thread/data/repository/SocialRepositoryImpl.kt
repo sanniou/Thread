@@ -1,7 +1,7 @@
 package ai.saniou.thread.data.repository
 
 import ai.saniou.corecommon.coroutines.ioDispatcher
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.data.paging.SocialCursorPosition
 import ai.saniou.thread.data.paging.SocialCursorTokens
 import ai.saniou.thread.data.source.social.ActivityPubSocialConnector

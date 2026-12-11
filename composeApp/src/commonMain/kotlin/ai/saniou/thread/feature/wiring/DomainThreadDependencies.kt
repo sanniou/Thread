@@ -68,7 +68,7 @@ import ai.saniou.thread.feature.thread.ThreadVotedUser
 import ai.saniou.thread.feature.thread.ThreadWatchLevel
 import ai.saniou.thread.feature.format.relativeTimeLabel
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant

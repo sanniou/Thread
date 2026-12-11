@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 
 /**
  * 查询指纹必须确定、与组件顺序无关，并把会改变分页内容的输入都区分开。

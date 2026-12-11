@@ -11,7 +11,7 @@ import ai.saniou.thread.data.model.TopicKey
 import ai.saniou.thread.data.paging.NumberedPageTokens
 import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.source.nmb.remote.NmbXdApi
 import ai.saniou.thread.data.source.nmb.remote.dto.*
 import ai.saniou.thread.db.Database

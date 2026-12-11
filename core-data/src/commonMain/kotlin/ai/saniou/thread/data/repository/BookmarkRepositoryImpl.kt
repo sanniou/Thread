@@ -6,7 +6,7 @@ import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toEntity
 import ai.saniou.thread.data.paging.LocalKeysetCursor
 import ai.saniou.thread.data.paging.LocalKeysetTokens
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.data.source.tieba.TiebaMapper
 import ai.saniou.thread.data.source.tieba.TiebaThreadStoreSync

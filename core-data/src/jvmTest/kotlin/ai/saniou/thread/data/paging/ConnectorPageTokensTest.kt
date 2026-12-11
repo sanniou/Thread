@@ -12,6 +12,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 
 /**
  * 连接器令牌助手的契约测试：页码 0/1/2 的换算、满页不伪造 next、过期查询的

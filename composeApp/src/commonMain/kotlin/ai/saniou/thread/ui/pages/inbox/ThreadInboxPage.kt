@@ -7,8 +7,8 @@ import ai.saniou.coreui.design.primitives.ThreadDialog
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.inbox.InboxEvent
+import ai.saniou.thread.domain.paging.LocalPageRequests
 import ai.saniou.thread.domain.paging.PageAnchor
-import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
@@ -102,10 +102,12 @@ fun ThreadInboxPage(
         loading = true
         error = null
         try {
-            val request = PageRequest(
+            // Canonical fingerprint from the same helper the repository validates with:
+            // a page-local "inbox-<tab>" string never matched and rejected the first page.
+            val request = LocalPageRequests.inbox(
+                filter = filter,
                 anchor = if (append && next != null) PageAnchor.After(next!!) else PageAnchor.Start,
                 limit = PAGE_SIZE,
-                queryFingerprint = "inbox-${tab.id}",
             )
             dependencies.inboxPagingRepository.getInboxPage(filter, request).fold(
                 onSuccess = { page ->
@@ -139,10 +141,10 @@ fun ThreadInboxPage(
             while (!fullyCleared && batches < CLEAR_MAX_BATCHES) {
                 val page = dependencies.inboxPagingRepository.getInboxPage(
                     activeTab.filter,
-                    PageRequest(
+                    LocalPageRequests.inbox(
+                        filter = activeTab.filter,
                         anchor = PageAnchor.Start,
                         limit = CLEAR_BATCH_SIZE,
-                        queryFingerprint = "inbox-${activeTab.id}",
                     ),
                 ).getOrThrow()
                 if (page.items.isEmpty()) {

@@ -80,8 +80,8 @@ internal class LocalKeysetTokens(
     fun cursorOf(request: PageRequest): LocalKeysetCursor? {
         if (request.queryFingerprint != query) {
             throw StalePageToken(
-                "Page request fingerprint '${request.queryFingerprint}' does not describe " +
-                    "the local '$surface' query '$query'"
+                "Page request fingerprint \"${request.queryFingerprint}\" does not describe " +
+                    "the local \"$surface\" query \"$query\""
             )
         }
         return when (val anchor = request.anchor) {

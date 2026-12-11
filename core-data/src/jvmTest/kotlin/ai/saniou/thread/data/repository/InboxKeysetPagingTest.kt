@@ -1,6 +1,6 @@
 package ai.saniou.thread.data.repository
 
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.data.paging.StalePageToken
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilter

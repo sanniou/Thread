@@ -3,7 +3,7 @@ package ai.saniou.thread.data.repository
 import ai.saniou.corecommon.coroutines.ioDispatcher
 import ai.saniou.thread.data.paging.LocalKeysetCursor
 import ai.saniou.thread.data.paging.LocalKeysetTokens
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.reader.Article

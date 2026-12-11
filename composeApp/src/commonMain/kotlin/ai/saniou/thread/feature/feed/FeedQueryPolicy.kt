@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.feature.dialect.FeedFilterKind

@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.feed
 
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.search.SearchTypeFilter
 import ai.saniou.thread.domain.paging.Page

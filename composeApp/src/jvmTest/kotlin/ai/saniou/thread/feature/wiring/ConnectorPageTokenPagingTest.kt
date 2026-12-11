@@ -2,7 +2,7 @@ package ai.saniou.thread.feature.wiring
 
 import ai.saniou.thread.data.paging.CHAT_CONNECTOR_FAMILY
 import ai.saniou.thread.data.paging.ConnectorPageTokens
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.data.paging.PROFILE_CONNECTOR_FAMILY
 import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.paging.PagingSurfaces

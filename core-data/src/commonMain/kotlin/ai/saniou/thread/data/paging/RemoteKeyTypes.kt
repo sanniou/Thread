@@ -1,5 +1,7 @@
 package ai.saniou.thread.data.paging
 
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
+
 /**
  * 旧 Pager（`GenericRemoteMediator` + `DefaultRemoteKeyStrategy`）的 RemoteKey 命名空间。
  *

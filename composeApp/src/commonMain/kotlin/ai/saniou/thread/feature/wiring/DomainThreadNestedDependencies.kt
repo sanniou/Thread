@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.wiring
 
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PageToken

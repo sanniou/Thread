@@ -9,7 +9,7 @@ import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilter
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.InboxPagingRepository

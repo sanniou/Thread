@@ -5,7 +5,7 @@ import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.paging.NumberedPageTokens
 import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.source.tieba.remote.ClientVersion
 import ai.saniou.thread.data.source.tieba.remote.AppHybridTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.MiniTiebaApi

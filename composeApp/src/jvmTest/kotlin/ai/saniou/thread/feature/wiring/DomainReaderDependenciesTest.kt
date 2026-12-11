@@ -2,7 +2,7 @@ package ai.saniou.thread.feature.wiring
 
 import ai.saniou.thread.domain.model.reader.Article as DomainArticle
 import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageAnchor

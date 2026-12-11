@@ -4,7 +4,7 @@ import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.paging.NumberedPageTokens
 import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Topic

@@ -73,8 +73,8 @@ class ConnectorPageTokens(
         // 而不是等到下一页令牌解码才变成“莫名过期”。
         if (request.queryFingerprint != query) {
             throw StalePageToken(
-                "Page request fingerprint '${request.queryFingerprint}' does not describe " +
-                    "the connector '$surface' query '$query'"
+                "Page request fingerprint \"${request.queryFingerprint}\" does not describe " +
+                    "the connector \"$surface\" query \"$query\""
             )
         }
         if (request.limit != pageSize) {

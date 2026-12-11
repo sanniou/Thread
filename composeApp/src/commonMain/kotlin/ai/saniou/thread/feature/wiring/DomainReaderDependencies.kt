@@ -3,7 +3,7 @@
 package ai.saniou.thread.feature.wiring
 
 import ai.saniou.thread.domain.model.reader.FeedSource
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.reader.FeedType
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest

@@ -14,6 +14,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 
 /**
  * The local keyset token is the `(sortKeys, id)` position of the last row,

@@ -6,7 +6,7 @@ import ai.saniou.thread.data.contract.KtorfitContract
 import ai.saniou.thread.data.contract.discourseKtorfitContract
 import ai.saniou.thread.data.contract.queryParameters
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.repository.SettingsRepositoryImpl
 import ai.saniou.thread.data.repository.TestDb
 import ai.saniou.thread.data.source.discourse.remote.DiscourseApi

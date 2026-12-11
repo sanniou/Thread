@@ -7,7 +7,7 @@ import ai.saniou.thread.domain.repository.BookmarkCommentTarget
 import ai.saniou.thread.domain.repository.BookmarkPage
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest

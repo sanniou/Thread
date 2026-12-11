@@ -15,7 +15,7 @@ import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.domain.model.inbox.InboxPage
 import ai.saniou.thread.domain.model.inbox.InboxSummary
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageAnchor

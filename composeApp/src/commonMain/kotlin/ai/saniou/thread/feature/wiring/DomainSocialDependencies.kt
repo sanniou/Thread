@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.block.ContentBlockTarget
 import ai.saniou.thread.domain.model.social.CursorDirection
 import ai.saniou.thread.domain.model.social.SocialCapabilities

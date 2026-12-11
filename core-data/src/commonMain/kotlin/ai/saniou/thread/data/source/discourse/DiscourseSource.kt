@@ -8,7 +8,7 @@ import ai.saniou.thread.data.mapper.toEntity
 import ai.saniou.thread.data.paging.NumberedPageTokens
 import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.source.discourse.remote.DiscourseApi
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseLatestPostsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseSearchPost

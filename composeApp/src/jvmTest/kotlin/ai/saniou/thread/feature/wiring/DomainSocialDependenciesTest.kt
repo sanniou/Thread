@@ -8,7 +8,7 @@ import ai.saniou.thread.domain.model.social.SocialMedia
 import ai.saniou.thread.domain.model.social.SocialMediaKind
 import ai.saniou.thread.domain.model.social.SocialPost
 import ai.saniou.thread.domain.model.social.SocialRefreshReport
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageAnchor

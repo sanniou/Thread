@@ -16,9 +16,8 @@ import ai.saniou.thread.domain.model.search.ForumSearchRequest
 import ai.saniou.thread.domain.model.search.ForumSearchResult
 import ai.saniou.thread.domain.model.search.SearchHitPage
 import ai.saniou.thread.domain.model.search.SearchSpec
+import ai.saniou.thread.domain.paging.LocalPageRequests
 import ai.saniou.thread.domain.paging.Page
-import ai.saniou.thread.domain.paging.PageAnchor
-import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.feature.format.compactCountLabel
 import ai.saniou.thread.feature.format.relativeTimeLabel
 import androidx.compose.foundation.background
@@ -250,10 +249,10 @@ internal suspend fun searchSource(
     nowMs: Long,
 ): Result<SourceHits> {
     val spec = SearchSpec(typeFilter = tab.typeFilter)
-    val request = PageRequest(
-        anchor = PageAnchor.Start,
+    val request = LocalPageRequests.search(
+        query = query,
+        spec = spec,
         limit = SEARCH_PAGE_SIZE,
-        queryFingerprint = "thread-search:$query:${spec.fingerprint()}",
     )
     val rich = runCatching { entry.connector.searchPage(query, spec, request) }
         .getOrElse { return Result.failure(it) }

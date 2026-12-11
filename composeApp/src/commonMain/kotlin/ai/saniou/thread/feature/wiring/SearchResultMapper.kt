@@ -30,7 +30,7 @@ import ai.saniou.thread.feature.search.SearchTag
 import ai.saniou.thread.feature.search.SearchTopic
 import ai.saniou.thread.feature.search.SearchUser
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.source.nmb.NmbSource
 import ai.saniou.thread.data.source.tieba.TiebaSource
 

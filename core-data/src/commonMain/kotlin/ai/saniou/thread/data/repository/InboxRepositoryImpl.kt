@@ -13,7 +13,7 @@ import ai.saniou.thread.domain.model.inbox.InboxPage
 import ai.saniou.thread.domain.model.inbox.InboxSourceCount
 import ai.saniou.thread.data.paging.LocalKeysetCursor
 import ai.saniou.thread.data.paging.LocalKeysetTokens
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.domain.model.inbox.InboxSummary
 import ai.saniou.thread.domain.paging.Page

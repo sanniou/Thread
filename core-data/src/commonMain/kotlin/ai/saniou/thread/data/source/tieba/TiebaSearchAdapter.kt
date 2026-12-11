@@ -3,7 +3,7 @@ package ai.saniou.thread.data.source.tieba
 import ai.saniou.thread.data.paging.NumberedPageTokens
 import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.source.tieba.model.SearchForumBean
 import ai.saniou.thread.data.source.tieba.model.SearchThreadBean
 import ai.saniou.thread.data.source.tieba.model.SearchUserBean

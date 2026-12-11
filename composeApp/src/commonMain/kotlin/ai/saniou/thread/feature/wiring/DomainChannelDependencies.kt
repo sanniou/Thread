@@ -38,7 +38,7 @@ import ai.saniou.thread.feature.channels.ChannelTopic
 import ai.saniou.thread.feature.channels.PublishedTopic
 import ai.saniou.thread.feature.dialect.SourceIdentityTable
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.paging.pagingQueryFingerprint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf

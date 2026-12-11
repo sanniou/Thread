@@ -11,8 +11,8 @@ import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
+import ai.saniou.thread.domain.paging.LocalPageRequests
 import ai.saniou.thread.domain.paging.PageAnchor
-import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
@@ -141,19 +141,19 @@ fun ThreadLibraryPage(
         try {
             error = null
             val anchor = if (append && next != null) PageAnchor.After(next!!) else PageAnchor.Start
-            val request = PageRequest(
-                anchor = anchor,
-                limit = 30,
-                queryFingerprint = "library-${section.id}",
-            )
+            // The fingerprint is the repository's own canonical one, produced by the same
+            // helper the validator uses; a page-local string here is always a StalePageToken.
             val result = when (section) {
                 LibrarySection.History -> dependencies.historyRepository
-                    .getHistoryPage(typeFilter = null, request = request)
+                    .getHistoryPage(
+                        typeFilter = null,
+                        request = LocalPageRequests.history(typeFilter = null, anchor = anchor),
+                    )
                     .map { page ->
                         Triple(page.items.map { LibraryRow.History(it) }, page.next, page.totalItems)
                     }
                 LibrarySection.ReadLater -> dependencies.readLaterRepository
-                    .getPage(request)
+                    .getPage(LocalPageRequests.readLater(anchor = anchor))
                     .map { page ->
                         Triple(page.items.map { LibraryRow.Saved(it) }, page.next, page.totalItems)
                     }

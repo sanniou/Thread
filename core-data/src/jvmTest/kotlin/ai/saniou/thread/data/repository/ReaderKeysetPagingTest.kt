@@ -1,7 +1,7 @@
 package ai.saniou.thread.data.repository
 
 import ai.saniou.thread.data.parser.FeedParserFactory
-import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.LocalPagingQueries
 import ai.saniou.thread.data.paging.StalePageToken
 import ai.saniou.thread.data.reader.ReaderSubscriptionCodec
 import ai.saniou.thread.domain.cache.DefaultCachePolicyProvider

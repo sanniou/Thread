@@ -1,4 +1,4 @@
-package ai.saniou.thread.data.paging
+package ai.saniou.thread.domain.paging
 
 import ai.saniou.thread.domain.paging.PageRequest
 
