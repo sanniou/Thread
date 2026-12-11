@@ -1,6 +1,6 @@
 # Thread 项目实况（推翻重构前的盘点）
 
-> 2026-12 更新：v3 试点已改名为 `thread/ui` 与 `coreui/design`，桌面/Android/iOS 统一走 `ThreadApp`；`v3/` 代码已删除，v2 的 `ThreadV2App` 入口（桌面/wasm）已移除。本文的 v2/v3 分栏是当时的快照，不再是当前结构。
+> 2026-12 更新：v3 试点已改名为 `thread/ui` 与 `coreui/design`，桌面/Android/iOS 统一走 `ThreadApp`；`v3/` 代码已删除。v2 的 `ThreadV2App` 入口已移除，`v2/**` 已整体并入 `feature/**` 并去掉 `V2` 后缀（`d2d8610e`），仓库里不再有 `v2/` 目录。本文的 v2/v3 分栏是当时的快照，不再是当前结构。
 
 
 > 全部数字都是本机实测：`2026-12-08`，`main` @ `c5cc8788`，JDK 21。
@@ -12,7 +12,7 @@
 ## 1. 一句话现状
 
 一个已经完成两轮重构的 KMP 桌面优先客户端：**协议层和数据层是资产，`ui/`（`ThreadApp`）是唯一在用的界面；
-`v2/` 只剩不再被任何入口引用的旧壳，正在按 slice 清理**。仓库里还躺着
+`v2/` 已经并入 `feature/` 并去掉了版本后缀，不再单独存在**。仓库里还躺着
 一份 9 MB 的 GPLv3 参考工程，以及 23 份描述已删除模块的旧文档。
 
 ---
@@ -50,7 +50,7 @@
 |---|---|---|---|---|
 | v1（已删） | `feature-forum/reader/feed` | 72,234 行 | — | `fe11944f` 删除 |
 | **`ui`（产品）** | `composeApp/.../ui/` + `core-ui/.../design/` | 迁移中 | `ThreadApp`；桌面/Android/iOS/wasm 的唯一入口 | 唯一在用的界面 |
-| **v2（旧壳）** | `composeApp/.../v2/` + `core-ui/.../v2/` | 见下方快照 | 无（`ThreadV2App` 已删除） | 清理中 |
+| **v2（已并入）** | 原 `composeApp/.../v2/` + `core-ui/.../v2/` | 见下方快照 | — | 已迁入 `feature/**`（`d2d8610e`），目录已不存在 |
 | v3（已删） | `composeApp/.../v3/` + `core-ui/.../v3/` | — | — | 试点已删除 |
 
 v2 快照（2026-12-08）：37 个子目录、25 个 `*PageV2.kt`、28 个 `*StoreV2.kt`、

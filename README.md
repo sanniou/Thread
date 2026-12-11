@@ -33,7 +33,7 @@
 只有 7 个 Gradle 模块（`feature-forum` / `feature-reader` / `feature-feed` 已随 v1 界面删除）：
 
 -   **`androidApp`**: Android 应用壳，只负责 `Application`、`Activity` 和平台初始化。
--   **`composeApp`**: 跨平台组合根 + 全部界面。产品界面在 `ui/`（`ThreadApp`），旧的 `v2/` 界面栈已退出所有平台入口、正在清理；`v3/` 设计板试点已删除。
+-   **`composeApp`**: 跨平台组合根 + 全部界面。产品界面在 `ui/`（`ThreadApp`），状态与接线在 `feature/`（含 `feature/wiring/`）；`v2/` 版本后缀与旧入口均已移除，没有 `--legacy-ui` 开关。
 -   **`core-domain`**: **核心大脑**。定义通用模型、能力契约（`ConnectorRegistry` + `SourceCapabilities`）和 Repository 接口，不引用 Ktor、SQLDelight 或具体数据源 DTO。
 -   **`core-data`**: **数据引擎**。Source 实现（贴吧 / NMB / Discourse / Social）、Repository、SQLDelight（35 表 / schema v11）。
 -   **`core-network`**: 通用网络基础设施：DoH、CDN 策略、代理、请求调度、重定向守卫、第三方同意门。
@@ -141,6 +141,20 @@
 自适应 UI 的窗口分级、导航职责和页面组合规则见 [`doc/ADAPTIVE_UI.md`](doc/ADAPTIVE_UI.md)。
 
 ## 📚 参考资料 (References)
+
+### 本地参考实现（只读）
+
+三个真实客户端实现放在仓库旁，用于核对接口形状、状态机与交互语法；只读、不复制代码或资源（TiebaLite / CFluxDo 为 GPLv3）：
+
+| 项目 | 本地路径 | 主要用途 |
+|---|---|---|
+| TiebaLite 4.0 | `TiebaLite-4.0-dev/`（在本仓库内） | 贴吧 protobuf / web / JSON 接口、发帖字段、楼中楼、投票载荷 |
+| lightdao | `../lightdao/` | NMB（A 岛）接口、multipart 发帖、分页终止、订阅语义 |
+| CFluxDo | `../CFluxDo/` | Discourse 插件（boost / post-voting / solved / chat AI / 嵌套树）、网络与网关设计、桌面交互语法 |
+
+先读 `docs/reference/` 下的清单与审计（`*-inventory.md`、`api-audit-*.md`、`feature-matrix.md`），再按需打开具体源文件核对；矩阵与账本写在固定 commit 上，引用前先对当前代码复核。规则见 `AGENTS.md` §Reference sources。
+
+### 外部文档
 
 -   [X 岛匿名版 API 文档](https://github.com/TransparentLC/xdcmd/wiki/%E8%87%AA%E5%B7%B1%E6%95%B4%E7%90%86%E7%9A%84-X-%E5%B2%9B%E5%8C%BF%E5%90%8D%E7%89%88-API-%E6%96%87%E6%A1%A3)
 -   [Material Design 3 - Adaptive Design](https://m3.material.io/foundations/adaptive-design)
