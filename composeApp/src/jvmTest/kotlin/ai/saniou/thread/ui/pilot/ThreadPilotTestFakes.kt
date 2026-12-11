@@ -358,6 +358,8 @@ internal class WorkspaceThreadDependencies(    var page: (ThreadRequest) -> Resu
     val likes = mutableListOf<SetLike>()
     /** Reference ids the reader asked the NMB endpoint to resolve. */
     val referenceIds = mutableListOf<Long>()
+    /** Text the reader handed to the clipboard (已复制 in the reader tests). */
+    val copied = mutableListOf<String>()
     var resolvesReferences = false
     var reference: Result<Comment> =
         Result.failure(UnsupportedOperationException("该来源没有引用接口"))
@@ -367,6 +369,11 @@ internal class WorkspaceThreadDependencies(    var page: (ThreadRequest) -> Resu
     override suspend fun resolveReference(sourceId: String, id: Long): Result<Comment> {
         referenceIds += id
         return reference
+    }
+
+    override fun copyText(text: String): Result<Unit> {
+        copied += text
+        return Result.success(Unit)
     }
 
     override suspend fun loadThread(request: ThreadRequest): Result<ThreadPageData> {

@@ -37,6 +37,7 @@ class ThreadReadingStoreTest {
         var reference: Result<Comment> = Result.failure(
             UnsupportedOperationException("该来源没有引用接口"),
         ),
+        var resolvesRefs: Boolean = true,
         val polls: MutableList<Result<ThreadLivePoll>> = mutableListOf(),
     ) : ThreadDependencies {
         val cachedCalls = mutableListOf<String>()
@@ -89,7 +90,7 @@ class ThreadReadingStoreTest {
         override suspend fun reportTyping(sourceId: String, topicId: String): Result<Unit> =
             Result.success(Unit)
 
-        override fun resolvesReferences(sourceId: String): Boolean = true
+        override fun resolvesReferences(sourceId: String): Boolean = resolvesRefs
 
         override suspend fun resolveReference(sourceId: String, id: Long): Result<Comment> =
             reference
@@ -123,37 +124,23 @@ class ThreadReadingStoreTest {
     )
 
     @Test
-    fun aQuoteReferenceOpensTheResolvedPostInsteadOfAPageJump() = runTest {
-        val target = previewPosts()[1]
-        val dependencies = FakeReadingDependencies(
-            reference = Result.success(
-                Comment(
-                    id = target.id,
-                    topicId = "1001",
-                    author = Author(id = "u2", name = "bob"),
-                    createdAt = Instant.fromEpochMilliseconds(0),
-                    title = null,
-                    content = "正文",
-                    isAdmin = false,
-                    floor = target.floor ?: 2,
-                ),
-            ),
-        )
+    fun aQuoteReferenceIsDelegatedToTheReferenceSheet() = runTest {
+        val dependencies = FakeReadingDependencies()
         val events = mutableListOf<ThreadEvent>()
         val store = store(dependencies, this, onEvent = { events += it })
 
         store.openQuoteReference(42)
         advanceUntilIdle()
 
-        assertEquals(listOf<ThreadEvent>(ThreadEvent.RevealPost(target.id)), events)
+        // The paging store owns the fetch and the sheet; the reading store must not ask the
+        // endpoint itself or invent a floor for an NMB post id.
+        assertEquals(listOf<ThreadEvent>(OpenReference(42)), events)
         assertTrue(events.none { it is ThreadEvent.JumpToFloor })
     }
 
     @Test
-    fun anUnresolvableQuoteShowsAnHonestUnavailableState() = runTest {
-        val dependencies = FakeReadingDependencies(
-            reference = Result.failure(UnsupportedOperationException("该来源没有引用接口")),
-        )
+    fun aSourceWithoutTheEndpointReportsUnavailableWithoutOpeningTheSheet() = runTest {
+        val dependencies = FakeReadingDependencies(resolvesRefs = false)
         val events = mutableListOf<ThreadEvent>()
         val store = store(dependencies, this, onEvent = { events += it })
 

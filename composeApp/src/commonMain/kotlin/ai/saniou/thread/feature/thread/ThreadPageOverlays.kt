@@ -13,9 +13,25 @@ import androidx.compose.runtime.Composable
 internal fun ThreadPageOverlays(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
+    /** Opens a referenced topic through the host's route; null keeps the action absent. */
+    onOpenTopic: ((String) -> Unit)? = null,
 ) {
     if (state.jumpDialogOpen) {
         ThreadJumpDialog(state = state, onEvent = onEvent)
+    }
+    if (state.reference.open) {
+        ThreadReferenceSheet(
+            state = state.reference,
+            onDismiss = { onEvent(DismissReference) },
+            onCopy = { onEvent(CopyReferenceNumber) },
+            onRetry = { onEvent(RetryReference) },
+            onOpenTopic = onOpenTopic?.let { open ->
+                {
+                    onEvent(DismissReference)
+                    open(state.reference.reference?.topicId.orEmpty())
+                }
+            },
+        )
     }
     if (state.watchSheetOpen) {
         ThreadWatchSheet(state = state, onEvent = onEvent)

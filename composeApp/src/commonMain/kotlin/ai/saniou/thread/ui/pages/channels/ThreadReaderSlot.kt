@@ -30,6 +30,8 @@ internal fun ReaderSlot(
     modifier: Modifier,
     onBack: (() -> Unit)?,
     onOpenProfile: ((String, String) -> Unit)?,
+    /** Opens a referenced topic through the page's one-shot pending-open route. */
+    onOpenTopic: ((String, String) -> Unit)? = null,
 ) {
     val source = state.selectedSource
     val topicId = selection.topicId
@@ -66,5 +68,6 @@ internal fun ReaderSlot(
         modifier = modifier,
         onBack = onBack,
         onOpenProfile = onOpenProfile,
+        onOpenTopic = onOpenTopic,
     )
 }

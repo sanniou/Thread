@@ -38,6 +38,7 @@ class ThreadStore(
     private var nestedRootsJob: Job? = null
     private var nestedContextJob: Job? = null
     private var topicSearchJob: Job? = null
+    private var referenceJob: Job? = null
     private val nestedChildrenJobs = mutableMapOf<String, Job>()
     private var generation: Int = 0
     private var started: Boolean = false
@@ -89,6 +90,7 @@ class ThreadStore(
         nestedRootsJob?.cancel()
         nestedContextJob?.cancel()
         topicSearchJob?.cancel()
+        referenceJob?.cancel()
         nestedChildrenJobs.values.forEach(Job::cancel)
         nestedChildrenJobs.clear()
         val snapshot = mutableState.value
@@ -126,6 +128,7 @@ class ThreadStore(
             is ThreadEffect.ScrollToPost -> Unit
             is ThreadEffect.SaveDraft -> saveDraft(effect)
             is ThreadEffect.DiscardDraft -> discardDraft(effect.topicId)
+            is ThreadEffect.LoadReference -> loadReference(effect.refId)
             ThreadEffect.PickAttachment -> pickAttachment(media = false)
             ThreadEffect.PickMedia -> pickAttachment(media = true)
             ThreadEffect.LoadComposerPhrases -> loadComposerPhrases()
@@ -611,6 +614,33 @@ class ThreadStore(
         scope.launch {
             runCatching { dependencies.isSubscribed(topicId) }
                 .onSuccess { dispatch(ThreadEvent.SubscriptionLoaded(it)) }
+        }
+    }
+
+    /**
+     * Resolve one `>>No.N` reference through the source's own endpoint.
+     *
+     * The sheet is already open in its loading state; this only writes the result or the
+     * server's reason. A late answer for a sheet the reader replaced is dropped by the
+     * reducer's requested-id check.
+     */
+    private fun loadReference(refId: Long) {
+        val sourceId = mutableState.value.header?.sourceId
+            ?: return
+        referenceJob?.cancel()
+        referenceJob = scope.launch {
+            dependencies.resolveReference(sourceId, refId).fold(
+                onSuccess = { comment ->
+                    dispatch(
+                        ReferenceLoaded(
+                            comment.toThreadReference(refId, mutableState.value.dialect),
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(ReferenceFailed(error.presentableMessage()))
+                },
+            )
         }
     }
 

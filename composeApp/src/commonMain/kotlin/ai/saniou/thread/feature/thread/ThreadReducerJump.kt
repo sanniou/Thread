@@ -1,6 +1,7 @@
 package ai.saniou.thread.feature.thread
 
 import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.feature.dialect.PostIdentity
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.JumpTarget
 
@@ -50,7 +51,7 @@ private fun onJumpToFirstUnread(state: ThreadState): ThreadReduction {
 }
 
 private fun onOpenJumpDialog(state: ThreadState): ThreadReduction {
-    val capability = state.jumpCapability ?: return state.reduction()
+    val capability = jumpCapability(state) ?: return state.reduction()
     if (!state.dialect.supportsJump || capability.accuracy == JumpAccuracy.UNSUPPORTED) {
         return state.reduction()
     }
@@ -71,7 +72,7 @@ private fun onOpenJumpDialog(state: ThreadState): ThreadReduction {
 }
 
 private fun onSubmitJump(state: ThreadState): ThreadReduction {
-    val capability = state.jumpCapability
+    val capability = jumpCapability(state)
     if (!state.dialect.supportsJump || capability == null ||
         capability.accuracy == JumpAccuracy.UNSUPPORTED
     ) {
@@ -112,6 +113,26 @@ private fun onSubmitJump(state: ThreadState): ThreadReduction {
     }
     return jumpTo(state, target, capability.target)
 }
+
+/**
+ * The declared jump target, with one honest fallback.
+ *
+ * A no-floor source that reports `pageIndex` is a paged source: its counter reads `3/52`,
+ * so the jump dialog must ask for a page even when the page payload omitted the capability
+ * object. Floor sources still need the declaration — inventing a floor target would ask the
+ * pager for a number the source never promised.
+ */
+private fun jumpCapability(state: ThreadState): ai.saniou.thread.domain.paging.JumpCapability? =
+    state.jumpCapability ?: if (
+        state.identity == PostIdentity.ThreadNo && state.pageIndex != null
+    ) {
+        ai.saniou.thread.domain.paging.JumpCapability(
+            target = JumpTarget.PAGE,
+            accuracy = JumpAccuracy.EXACT,
+        )
+    } else {
+        null
+    }
 
 /** Requests the adapter-resolved page; the reducer focuses what the source actually returned. */
 private fun jumpTo(

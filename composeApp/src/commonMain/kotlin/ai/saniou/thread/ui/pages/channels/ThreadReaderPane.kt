@@ -11,15 +11,20 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.feature.dialect.PostIdentity
 import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.feature.thread.ThreadState
 import ai.saniou.thread.feature.thread.ThreadJumpDialog
+import ai.saniou.thread.feature.thread.ThreadReferenceSheet
 import ai.saniou.thread.feature.thread.ThreadStore
 import ai.saniou.thread.feature.thread.ShowNotice
-import ai.saniou.thread.feature.thread.openThreadReference
+import ai.saniou.thread.feature.thread.OpenReference
+import ai.saniou.thread.feature.thread.DismissReference
+import ai.saniou.thread.feature.thread.CopyReferenceNumber
+import ai.saniou.thread.feature.thread.RetryReference
 import ai.saniou.thread.feature.threadInitialState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -28,7 +33,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,13 +41,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +60,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -87,6 +87,8 @@ fun ThreadReaderHost(
     onBack: (() -> Unit)? = null,
     /** Opens a real user profile as (sourceId, userId); null keeps author taps inert. */
     onOpenProfile: ((String, String) -> Unit)? = null,
+    /** Opens a referenced topic as (sourceId, topicId); null keeps 打开原帖 absent. */
+    onOpenTopic: ((String, String) -> Unit)? = null,
     /** Pane tag; a page that composes the reader in its own workspace names it locally. */
     testTag: String = ThreadChannelsTestTags.Reader,
     backContentDescription: String = "返回主题列表",
@@ -122,13 +124,9 @@ fun ThreadReaderHost(
             val sourceId = snapshot.header?.sourceId.orEmpty()
             when {
                 dependencies.resolvesReferences(sourceId) ->
-                    openThreadReference(
-                        dependencies = dependencies,
-                        state = { store.state.value },
-                        scope = scope,
-                        refId = ref,
-                        onEvent = store::dispatch,
-                    )
+                    // The reducer fetches and owns the sheet state; a loaded same-topic row
+                    // is still revealed directly by ReferenceLoaded.
+                    store.dispatch(OpenReference(ref))
 
                 snapshot.identity == PostIdentity.ThreadNo ->
                     store.dispatch(ShowNotice("引用不可用：该来源没有引用接口"))
@@ -145,6 +143,7 @@ fun ThreadReaderHost(
         onBack = onBack,
         onOpenProfile = onOpenProfile,
         onOpenReference = openReference,
+        onOpenTopic = onOpenTopic,
         testTag = testTag,
         backContentDescription = backContentDescription,
     )
@@ -166,6 +165,8 @@ fun ThreadReaderPane(
     onOpenProfile: ((String, String) -> Unit)? = null,
     /** In-body `>>No.N` chips; null keeps them prose (screenshots, isolated previews). */
     onOpenReference: ((Long) -> Unit)? = null,
+    /** Opens a referenced topic as (sourceId, topicId); null hides 打开原帖. */
+    onOpenTopic: ((String, String) -> Unit)? = null,
     testTag: String = ThreadChannelsTestTags.Reader,
     backContentDescription: String = "返回主题列表",
 ) {
@@ -234,6 +235,25 @@ fun ThreadReaderPane(
         // be an event that changed a flag nobody draws.
         if (state.jumpDialogOpen) {
             ThreadJumpDialog(state = state, onEvent = onEvent)
+        }
+        // A `>>No.N` reference to another topic (or an unloaded page) keeps its real content
+        // here instead of refusing with 引用不可用.
+        if (state.reference.open) {
+            val sourceId = state.header?.sourceId.orEmpty()
+            ThreadReferenceSheet(
+                state = state.reference,
+                onDismiss = { onEvent(DismissReference) },
+                onCopy = { onEvent(CopyReferenceNumber) },
+                onRetry = { onEvent(RetryReference) },
+                onOpenTopic = onOpenTopic?.let { open ->
+                    {
+                        onEvent(DismissReference)
+                        state.reference.reference?.topicId?.takeIf { it.isNotBlank() }?.let {
+                            open(sourceId, it)
+                        }
+                    }
+                },
+            )
         }
     }
 }
@@ -328,6 +348,16 @@ internal fun ReaderFloors(
             FloorCounterPill(
                 state = state,
                 currentPost = posts.getOrNull(visiblePosts.minOrNull() ?: 0),
+                // The counter names where the reader is; tapping it opens the same jump
+                // dialog the filters and the `G` chord use. A source without jump support
+                // keeps it as a plain label instead of a dead control.
+                onOpen = if (state.dialect.supportsJump &&
+                    state.jumpCapability?.accuracy != JumpAccuracy.UNSUPPORTED
+                ) {
+                    { onEvent(ThreadEvent.OpenJumpDialog) }
+                } else {
+                    null
+                },
                 modifier = Modifier.testTag(ThreadChannelsTestTags.FloorCounter),
             )
             if (posts.size > 1) {
@@ -350,66 +380,6 @@ internal fun ReaderFloors(
             }
         }
     }
-}
-
-/**
- * Compact `12 / 38` current floor over its declared total, or `3/52` on a source whose
- * replies have no floor (NMB). The pill slot is ~36dp wide, so no `页` suffix is drawn;
- * [readerCounterDescription] carries the full wording for talkback/tooltip. The label
- * never prints a post id as a number.
- */
-private val CounterColumnWidth = 64.dp
-
-internal fun readerCounterLabel(state: ThreadState, currentPost: ThreadPost?): String? =
-    if (state.identity == PostIdentity.ThreadNo) {
-        val page = state.pageIndex ?: return null
-        state.totalPages?.takeIf { it > 0 }?.let { "$page/$it" } ?: "$page"
-    } else {
-        val floor = currentPost?.floor?.takeIf { it > 0 } ?: return null
-        state.totalFloors?.let { "$floor / $it" } ?: "$floor"
-    }
-
-/** Full spoken wording of [readerCounterLabel]; the pill prints the compact form. */
-internal fun readerCounterDescription(state: ThreadState, currentPost: ThreadPost?): String? =
-    if (state.identity == PostIdentity.ThreadNo) {
-        val page = state.pageIndex ?: return null
-        state.totalPages?.takeIf { it > 0 }?.let { "第 $page 页，共 $it 页" } ?: "第 $page 页"
-    } else {
-        val floor = currentPost?.floor?.takeIf { it > 0 } ?: return null
-        state.totalFloors?.let { "第 $floor 楼，共 $it 楼" } ?: "第 $floor 楼"
-    }
-
-@Composable
-private fun FloorCounterPill(
-    state: ThreadState,
-    currentPost: ThreadPost?,
-    modifier: Modifier = Modifier,
-) {
-    val label = readerCounterLabel(state, currentPost) ?: return
-    val description = readerCounterDescription(state, currentPost) ?: label
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    val radii = ThreadTheme.radius
-    BasicText(
-        text = label,
-        style = typography.meta.copy(
-            color = colors.inkSecondary,
-            fontFeatureSettings = "tnum",
-        ),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-            // The compact label fits the 36dp slot the fixed column leaves; the full
-            // wording (`第 3 页，共 52 页`) stays available as the tooltip/talkback label.
-            .semantics { contentDescription = description }
-            // A stable cap: a wider label must never widen the column and move the rail.
-            .widthIn(max = CounterColumnWidth)
-            .clip(RoundedCornerShape(radii.full))
-            .background(colors.surfaceRaised.copy(alpha = 0.92f))
-            .border(1.dp, colors.hairline, RoundedCornerShape(radii.full))
-            .padding(horizontal = spacing.s8, vertical = spacing.s4),
-    )
 }
 
 @Composable

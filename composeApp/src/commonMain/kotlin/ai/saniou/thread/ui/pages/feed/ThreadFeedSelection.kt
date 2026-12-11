@@ -65,6 +65,31 @@ class ThreadFeedSelection {
         stage = ThreadFeedStage.Reader
     }
 
+    /**
+     * Opens a topic named by a reference rather than by a feed row.
+     *
+     * The feed may never have listed the referenced topic, so the target is built from the
+     * source the reference itself names. `itemId` keeps the row-highlight grammar and simply
+     * matches no list row; the reader still loads [topicId] directly.
+     */
+    fun openTopic(
+        topicId: String,
+        sourceId: String,
+        sourceName: String,
+        source: FeedSource?,
+    ) {
+        target = ThreadFeedTarget(
+            itemId = "$sourceId:$topicId",
+            topicId = topicId,
+            sourceId = sourceId,
+            sourceName = source?.name ?: sourceName.ifBlank { sourceId },
+            channelName = "",
+            accent = source?.accent ?: SourceIdentityTable.accentFor(sourceId),
+            capabilities = source?.capabilities ?: SourceCapabilities(),
+        )
+        stage = ThreadFeedStage.Reader
+    }
+
     /** Back from the reader on a narrow window: the list is the first column again. */
     fun close() {
         target = null

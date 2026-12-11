@@ -1,8 +1,9 @@
 package ai.saniou.thread.feature.thread
 
+import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Comment
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import ai.saniou.thread.feature.dialect.ThreadDialect
+import androidx.compose.runtime.Immutable
 
 /**
  * Source-side resolution of an in-body `>>No.N` quote.
@@ -24,44 +25,83 @@ interface ThreadReferencePort {
 }
 
 /**
- * Opens an in-body `>>No.N` reference the one honest way: resolve it through the source's
- * reference endpoint, then reveal the post the reader actually loaded.
+ * One referenced post, reduced to what the reference sheet draws.
  *
- * Shared by the reading store's quote chip and the Channels reader's body chips so the two
- * surfaces cannot drift. An NMB id is a post id, never a floor: an unresolvable reference
- * says so instead of asking the pager for page 65-million-something.
+ * Kept as presentation data instead of the domain [Comment] because the sheet only needs
+ * the reference's own identity, author hash, time, body and images — and because a
+ * `Comment` is not stable enough to sit inside [ThreadState].
  */
-internal fun openThreadReference(
-    dependencies: ThreadDependencies,
-    state: () -> ThreadState,
-    scope: CoroutineScope,
-    refId: Long,
-    onEvent: (ThreadEvent) -> Unit,
+@Immutable
+data class ThreadReference(
+    /** The id the chip asked for; this is what `>>No.<id>` copies. */
+    val requestedId: Long,
+    /** The server's own post id when it returned a different one. */
+    val postId: String,
+    val topicId: String,
+    /** `No.<id>` exactly as the reference renders it. */
+    val label: String,
+    val authorName: String,
+    val authorHash: String,
+    /** Epoch millis, null when the payload carried no usable time. */
+    val timeMs: Long?,
+    val body: String,
+    val images: List<PostMedia>,
+    val isAdmin: Boolean = false,
+)
+
+/** The one reference sheet the reader can have open. */
+@Immutable
+data class ThreadReferenceState(
+    val requestedId: Long? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val reference: ThreadReference? = null,
 ) {
-    if (refId <= 0) return
-    val sourceId = state().header?.sourceId ?: return
-    if (!dependencies.resolvesReferences(sourceId)) {
-        onEvent(ShowNotice("引用不可用：该来源没有引用接口"))
-        return
-    }
-    scope.launch {
-        dependencies.resolveReference(sourceId, refId).fold(
-            onSuccess = { comment ->
-                val current = state()
-                val post = current.post(comment.id)
-                    ?: comment.floor.takeIf { it > 0 }?.let { floor ->
-                        current.posts.firstOrNull { it.floor == floor }
-                    }
-                when {
-                    post != null -> onEvent(ThreadEvent.RevealPost(post.id))
-                    comment.topicId == current.header?.topicId ->
-                        onEvent(ShowNotice("引用不可用：该楼层不在已加载范围内"))
-                    else -> onEvent(ShowNotice("引用不可用：引用属于另一主题，当前页无法打开"))
-                }
-            },
-            onFailure = { error ->
-                onEvent(ShowNotice("引用不可用：${error.presentableMessage()}"))
-            },
-        )
-    }
+    val open: Boolean get() = requestedId != null
 }
+
+/** The payload's blank-name sentinel; absence, never a name the sheet may print. */
+private const val AnonymousNameSentinel = "无名氏"
+
+/**
+ * The reference's author line, resolved with the same dialect rule the reader uses.
+ *
+ * A hash-identity source (NMB) prints `user_hash`; 无名氏 is only its blank default, so it
+ * must never reach the sheet. 匿名 is the fallback only when both the hash and a real name
+ * are absent. Name-based sources (Tieba/Discourse) keep their display name untouched.
+ */
+private fun Author.referenceDisplayName(dialect: ThreadDialect): String {
+    val rawName = name.trim()
+    val sentinel = rawName == AnonymousNameSentinel &&
+        (dialect.usesPlaceholderSentinels || dialect.authorIdentityIsId)
+    if (dialect.authorIdentityIsId) {
+        return id.ifBlank {
+            rawName.takeUnless { sentinel }.orEmpty().ifBlank { "匿名" }
+        }
+    }
+    return if (rawName.isBlank() || sentinel) "匿名" else rawName
+}
+
+/** Maps the fetched domain post onto the sheet's presentation model. */
+internal fun Comment.toThreadReference(
+    requestedId: Long,
+    dialect: ThreadDialect,
+): ThreadReference = ThreadReference(
+    requestedId = requestedId,
+    postId = id,
+    topicId = topicId,
+    label = postLabel?.takeIf { it.isNotBlank() } ?: "No.$id",
+    authorName = author.referenceDisplayName(dialect),
+    authorHash = author.id,
+    timeMs = createdAt.toEpochMilliseconds().takeIf { it > 0 },
+    body = content,
+    images = images.mapIndexed { index, image ->
+        PostMedia(
+            id = "$requestedId-image-$index",
+            url = image.originalUrl,
+            thumbnailUrl = image.thumbnailUrl,
+            description = image.name,
+        )
+    },
+    isAdmin = isAdmin,
+)

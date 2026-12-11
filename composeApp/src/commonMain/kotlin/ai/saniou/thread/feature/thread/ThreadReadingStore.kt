@@ -128,11 +128,18 @@ class ThreadReadingStore(
      * Open an in-body `>>No.N` reference through the source's reference endpoint.
      *
      * NMB ids are post ids, not pages: the old path sent them to `JumpToFloor`, which asked
-     * for page 65-million-something and failed with 页码超出范围. Resolving first either
-     * scrolls to a loaded post or says the reference is unavailable; it never guesses a page.
+     * for page 65-million-something and failed with 页码超出范围. The reducer now owns the
+     * fetch and the sheet; a loaded row is still revealed directly, while a cross-topic or
+     * unloaded-page target keeps its real content in the sheet.
      */
     fun openQuoteReference(refId: Long) {
-        openThreadReference(dependencies, { mainState.value }, scope, refId, onEvent)
+        if (refId <= 0) return
+        val sourceId = mainState.value.header?.sourceId ?: return
+        if (!dependencies.resolvesReferences(sourceId)) {
+            onEvent(ShowNotice("引用不可用：该来源没有引用接口"))
+            return
+        }
+        onEvent(OpenReference(refId))
     }
 
     fun dismissLiveNotice() {

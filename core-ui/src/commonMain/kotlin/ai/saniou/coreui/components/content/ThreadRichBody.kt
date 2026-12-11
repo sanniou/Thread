@@ -1,5 +1,6 @@
 package ai.saniou.coreui.components.content
 
+import ai.saniou.coreui.components.patterns.threadBodyLongPress
 import ai.saniou.coreui.components.primitives.ThreadImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,11 @@ fun ThreadRichBody(
     focusNonce: Int = 0,
     /** Prefix for relative emoticon sources; null keeps an unresolvable emoji as its alt text. */
     baseUrl: String? = null,
+    /**
+     * Press-and-hold on the body's prose. The detector skips links and consumed presses, so
+     * a link, a spoiler header or a text selection keeps its own gesture.
+     */
+    onLongPressCopy: (() -> Unit)? = null,
 ) {
     val accent = ThreadTheme.colors.accent
     val marker = ThreadTheme.colors.accentSoft
@@ -121,6 +128,7 @@ fun ThreadRichBody(
                 maxLines = maxLines,
                 overflow = overflow,
                 emojiSize = display.emojiSize,
+                onLongPressCopy = onLongPressCopy,
             )
             if (showBlocks) {
                 blocks.forEach { ThreadRichBlock(it, linkPreviews = display.showLinkPreviews) }
@@ -155,6 +163,7 @@ fun ThreadRichBody(
                         maxLines = maxLines,
                         overflow = overflow,
                         emojiSize = display.emojiSize,
+                        onLongPressCopy = onLongPressCopy,
                     )
                 }
 
@@ -232,11 +241,21 @@ private fun EmojiText(
     maxLines: Int,
     overflow: TextOverflow,
     emojiSize: BodyEmojiSize,
+    onLongPressCopy: (() -> Unit)? = null,
 ) {
     val inlineContent = inlineEmoji(emoji, emojiSize)
+    var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    val modifier = if (onLongPressCopy == null) {
+        Modifier
+    } else {
+        Modifier.threadBodyLongPress(text, { layout }, onLongPressCopy)
+    }
+    val onLayout: (TextLayoutResult) -> Unit = { layout = it }
     if (inlineContent.isEmpty()) {
         Text(
             text = text,
+            modifier = modifier,
+            onTextLayout = onLayout,
             style = style,
             color = color,
             maxLines = maxLines,
@@ -245,6 +264,8 @@ private fun EmojiText(
     } else {
         Text(
             text = text,
+            modifier = modifier,
+            onTextLayout = onLayout,
             inlineContent = inlineContent,
             style = style,
             color = color,

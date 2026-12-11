@@ -11,6 +11,7 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.thread.feature.thread.ThreadEvent
+import ai.saniou.thread.feature.thread.CopyPostBody
 import ai.saniou.thread.feature.thread.ThreadNestedReply
 import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.feature.block.BlockReveal
@@ -239,7 +240,15 @@ internal fun PostFloor(
                 )
 
                 // HTML/Markdown stays inline-formatted instead of leaking tags and `**`.
-                else -> ThreadRichBody(source = post.body, onQuoteRef = onQuoteRef)
+                // Press-and-hold copies the prose; a link or a child control handles its
+                // own press first, so the copy never fires on top of a tap target.
+                else -> Box(modifier = Modifier.testTag(threadPostBodyTag(post.id))) {
+                    ThreadRichBody(
+                        source = post.body,
+                        onQuoteRef = onQuoteRef,
+                        onLongPressCopy = { onEvent(CopyPostBody(post.id)) },
+                    )
+                }
             }
             // Real payload blocks (quote / images / poll / attachments). A floor without any
             // draws nothing, which is why this is not gated on a "has media" flag.
@@ -292,6 +301,9 @@ internal fun PostFloor(
 
 /** Tag of a floor's author portrait, so a test can prove a portrait-less source draws none. */
 const val ThreadPostAvatarTag: String = "thread-post-author-avatar"
+
+/** Tag of the body region whose press-and-hold copies the floor's plain text. */
+fun threadPostBodyTag(postId: String): String = "thread-post-body-$postId"
 
 /** Fixed width of the floor-number gutter, before the avatar. */
 internal val ThreadFloorGutter: androidx.compose.ui.unit.Dp = 32.dp

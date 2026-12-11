@@ -346,6 +346,13 @@ fun ThreadChannelsPage(
             modifier = paneModifier,
             onBack = onBack,
             onOpenProfile = onOpenProfile,
+            // A `>>No.N` reference can name another topic: reuse the one-shot pending-open
+            // route so the source/board selection is resolved before the reader switches.
+            onOpenTopic = { sourceId, topicId ->
+                selection.requestOpen(
+                    PendingTopicOpen(sourceId = sourceId, channelId = null, topicId = topicId),
+                )
+            },
         )
     }
 

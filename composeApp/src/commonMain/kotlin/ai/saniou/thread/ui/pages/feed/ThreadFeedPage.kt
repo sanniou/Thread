@@ -155,6 +155,14 @@ fun ThreadFeedPage(
                         toastHost = toastHost,
                         modifier = Modifier.fillMaxSize(),
                         onBack = closeReader,
+                        onOpenTopic = { sourceId, topicId ->
+                            selection.openTopic(
+                                topicId = topicId,
+                                sourceId = sourceId,
+                                sourceName = sourceId,
+                                source = state.sources.firstOrNull { it.id == sourceId },
+                            )
+                        },
                     )
                 } else {
                     ThreadFeedListPane(
@@ -186,6 +194,14 @@ fun ThreadFeedPage(
                     toastHost = toastHost,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     onBack = null,
+                    onOpenTopic = { sourceId, topicId ->
+                        selection.openTopic(
+                            topicId = topicId,
+                            sourceId = sourceId,
+                            sourceName = sourceId,
+                            source = state.sources.firstOrNull { it.id == sourceId },
+                        )
+                    },
                 )
             }
         }
@@ -253,6 +269,7 @@ private fun FeedReaderSlot(
     toastHost: ThreadToastHostState?,
     modifier: Modifier,
     onBack: (() -> Unit)?,
+    onOpenTopic: ((String, String) -> Unit)? = null,
 ) {
     if (target == null) {
         Column(
@@ -281,6 +298,7 @@ private fun FeedReaderSlot(
         toastHost = toastHost,
         modifier = modifier,
         onBack = onBack,
+        onOpenTopic = onOpenTopic,
         testTag = ThreadFeedTestTags.Reader,
         backContentDescription = "返回信息流",
     )

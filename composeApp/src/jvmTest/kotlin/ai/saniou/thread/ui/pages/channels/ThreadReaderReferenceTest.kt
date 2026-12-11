@@ -7,6 +7,11 @@ import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.Image
+import ai.saniou.thread.feature.thread.REFERENCE_COPY_TAG
+import ai.saniou.thread.feature.thread.REFERENCE_LABEL_TAG
+import ai.saniou.thread.feature.thread.REFERENCE_OPEN_TOPIC_TAG
+import ai.saniou.thread.feature.thread.REFERENCE_SHEET_TAG
 import ai.saniou.thread.feature.thread.PostKind
 import ai.saniou.thread.feature.thread.ThreadHeader
 import ai.saniou.thread.feature.thread.ThreadPageData
@@ -14,9 +19,11 @@ import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.ui.pilot.WorkspaceThreadDependencies
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -38,6 +45,10 @@ class ThreadReaderReferenceTest {
     private fun nmbCapabilities() = SourceCapabilities(
         supportsReplies = true,
         hasPageJump = true,
+        // Production NMB capabilities: the author line is the hash and 无名氏/无标题 are
+        // blank-field sentinels.
+        authorIdentityIsId = true,
+        usesPlaceholderSentinels = true,
     )
 
     /** 25 floors, the second one quoting `>>No.42`; floor 20 is the resolved target. */
@@ -135,7 +146,7 @@ class ThreadReaderReferenceTest {
         }
 
     @Test
-    fun anUnresolvableBodyRefShowsTheHonestNoticeInsteadOfAPageJump() =
+    fun anUnresolvableBodyRefKeepsTheSheetOpenWithTheServerReason() =
         runDesktopComposeUiTest(width = 1440, height = 900) {
             val threads = nmbDependencies()
             threads.reference = Result.failure(IllegalStateException("回复不存在"))
@@ -164,16 +175,22 @@ class ThreadReaderReferenceTest {
 
             assertEquals(listOf(42L), threads.referenceIds)
             assertTrue(threads.requests.none { it.jump != null })
-            assertTrue(toast.toasts.single().message.startsWith("引用不可用"))
+            // The sheet stays open and names the endpoint's reason instead of closing on a
+            // toast the reader cannot act on.
+            onNodeWithTag(REFERENCE_SHEET_TAG).assertExists()
+            onNodeWithText("引用不可用：回复不存在").assertIsDisplayed()
+            assertTrue(toast.toasts.isEmpty())
         }
 
     @Test
-    fun aReferenceToAPostOutsideTheLoadedWindowSaysSoInsteadOfJumping() =
+    fun aReferenceToAnUnloadedPageShowsTheFetchedPostInsteadOfRefusing() =
         runDesktopComposeUiTest(width = 1440, height = 900) {
             val threads = nmbDependencies()
-            // Resolves, but the row is not in the loaded window: the reader must not guess a page.
-            threads.reference = Result.success(resolvedTarget().copy(id = "t1-r99"))
-            val toast = ThreadToastHostState()
+            // Resolves in the same topic, but the row is not in the loaded window. The sheet
+            // is the only honest place to read it: NMB has no page to compute from a post id.
+            threads.reference = Result.success(
+                resolvedTarget().copy(id = "t1-r99", content = "未加载的引用正文。"),
+            )
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
                     ThreadReaderHost(
@@ -184,7 +201,6 @@ class ThreadReaderReferenceTest {
                         capabilities = nmbCapabilities(),
                         channelName = "综合版",
                         dependencies = threads,
-                        toastHost = toast,
                     )
                 }
             }
@@ -198,6 +214,113 @@ class ThreadReaderReferenceTest {
 
             assertEquals(listOf(42L), threads.referenceIds)
             assertTrue(threads.requests.none { it.jump != null })
-            assertTrue(toast.toasts.single().message.startsWith("引用不可用"))
+            onNodeWithTag(REFERENCE_SHEET_TAG).assertExists()
+            onNodeWithTag(REFERENCE_LABEL_TAG).assertTextEquals("No.42")
+            onNodeWithText("未加载的引用正文。").assertIsDisplayed()
         }
+
+    @Test
+    fun aCrossTopicReferenceOpensRealContentAndNavigatesToItsTopic() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val threads = nmbDependencies()
+            threads.reference = Result.success(
+                Comment(
+                    id = "7001",
+                    topicId = "t2",
+                    author = Author(id = "hash-9", name = "carol"),
+                    createdAt = Instant.fromEpochMilliseconds(1_700_000_000_000),
+                    title = null,
+                    content = "另一个主题的引用正文。",
+                    images = listOf(
+                        Image(
+                            originalUrl = "https://example.test/ref.png",
+                            thumbnailUrl = "https://example.test/ref-thumb.png",
+                        ),
+                    ),
+                    isAdmin = false,
+                    floor = 0,
+                ),
+            )
+            val navigated = mutableListOf<Pair<String, String>>()
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadReaderHost(
+                        topicId = "t1",
+                        sourceId = "nmb",
+                        sourceName = "A岛",
+                        accent = ThreadSource.Nmbxd,
+                        capabilities = nmbCapabilities(),
+                        channelName = "综合版",
+                        dependencies = threads,
+                        onOpenTopic = { sourceId, topicId -> navigated += sourceId to topicId },
+                    )
+                }
+            }
+            waitForIdle()
+
+            onNodeWithText("回复 >>No.42")
+                .onChildren()
+                .filterToOne(hasClickAction())
+                .performClick()
+            waitForIdle()
+
+            // The endpoint's post id is what the sheet names, not the quoting chip's id.
+            onNodeWithTag(REFERENCE_LABEL_TAG).assertTextEquals("No.7001")
+            onNodeWithText("hash-9").assertExists()
+            onNodeWithText("另一个主题的引用正文。").assertIsDisplayed()
+            onNodeWithTag(REFERENCE_COPY_TAG).performClick()
+            waitForIdle()
+            assertEquals(listOf(">>No.42"), threads.copied)
+
+            onNodeWithTag(REFERENCE_OPEN_TOPIC_TAG).performClick()
+            waitForIdle()
+
+            assertEquals(listOf("nmb" to "t2"), navigated)
+        }
+
+    @Test
+    fun aProductionNmbReferencePrintsTheHashNotTheAnonymousSentinel() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val threads = nmbDependencies()
+            // Production shape: the ref endpoint returns user_hash=abc with the payload's
+            // 无名氏 blank-name sentinel. The sheet must print the hash, never the sentinel.
+            threads.reference = Result.success(
+                Comment(
+                    id = "42",
+                    topicId = "t2",
+                    author = Author(id = "abc", name = "无名氏"),
+                    createdAt = Instant.fromEpochMilliseconds(1_700_000_000_000),
+                    title = null,
+                    content = "无名氏发在另一主题的正文。",
+                    isAdmin = false,
+                    floor = 0,
+                ),
+            )
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadReaderHost(
+                        topicId = "t1",
+                        sourceId = "nmb",
+                        sourceName = "A岛",
+                        accent = ThreadSource.Nmbxd,
+                        capabilities = nmbCapabilities(),
+                        channelName = "综合版",
+                        dependencies = threads,
+                    )
+                }
+            }
+            waitForIdle()
+
+            onNodeWithText("回复 >>No.42")
+                .onChildren()
+                .filterToOne(hasClickAction())
+                .performClick()
+            waitForIdle()
+
+            onNodeWithTag(REFERENCE_SHEET_TAG).assertExists()
+            onNodeWithText("abc").assertExists()
+            onNodeWithText("无名氏").assertDoesNotExist()
+            onNodeWithText("ID:abc").assertDoesNotExist()
+        }
+
 }

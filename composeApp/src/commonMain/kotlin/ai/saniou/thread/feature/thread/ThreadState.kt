@@ -223,6 +223,8 @@ data class ThreadState(
     /** Floors with a 恢复 request in flight; the menu disables a second one. */
     val recoveringPostIds: Set<String> = emptySet(),
     val jumpDialogOpen: Boolean = false,
+    /** The `>>No.N` reference sheet: fetched content for a post outside the loaded page. */
+    val reference: ThreadReferenceState = ThreadReferenceState(),
     /** 关注级别 sheet 是否打开；只有 [ThreadDialect.supportsTracking] 的来源可打开。 */
     val watchSheetOpen: Boolean = false,
     /** 正在提交的关注级别（null 表示空闲）；sheet 用它禁用重复点击。 */

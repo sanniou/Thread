@@ -686,6 +686,8 @@ sealed interface ThreadEffect {
 
     /** Writes the NMB cloud subscription (`addFeed`/`delFeed`) for the open topic. */
     data class SetSubscription(val topicId: String, val subscribed: Boolean) : ThreadEffect
+    /** Fetches one `>>No.N` reference through the source's reference endpoint. */
+    data class LoadReference(val refId: Long) : ThreadEffect
     data class CopyText(val text: String) : ThreadEffect
     data class ShareThread(val title: String, val link: String) : ThreadEffect
 

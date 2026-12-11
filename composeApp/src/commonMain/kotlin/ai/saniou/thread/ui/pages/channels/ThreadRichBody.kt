@@ -5,13 +5,18 @@ import ai.saniou.coreui.design.tokens.threadReadingBodyStyle
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.coreui.components.content.BodyMarkup
 import ai.saniou.coreui.components.content.withQuoteRefs
+import ai.saniou.coreui.components.patterns.threadBodyLongPress
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.SpanStyle
 
 /**
@@ -32,6 +37,8 @@ internal fun ThreadRichBody(
     source: String,
     modifier: Modifier = Modifier,
     onQuoteRef: ((Long) -> Unit)? = null,
+    /** Press-and-hold copies the body; links and consumed presses keep their gesture. */
+    onLongPressCopy: (() -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -46,11 +53,16 @@ internal fun ThreadRichBody(
     }
     // The measure and the leading are the persisted reader settings; both locals keep
     // their current defaults, so a preview without a shell still paints the authored column.
+    var layout by remember(annotated) { mutableStateOf<TextLayoutResult?>(null) }
     BasicText(
         text = annotated,
         style = threadReadingBodyStyle(typography.body).copy(color = colors.ink),
         // Same order rule as PostContent: the ceiling has to be applied before the fill,
         // or the fill wins and the body runs the whole pane width.
-        modifier = modifier.widthIn(max = threadReadingMeasure()).fillMaxWidth(),
+        modifier = modifier
+            .widthIn(max = threadReadingMeasure())
+            .fillMaxWidth()
+            .threadBodyLongPress(annotated, { layout }, onLongPressCopy),
+        onTextLayout = { layout = it },
     )
 }

@@ -1,5 +1,8 @@
 package ai.saniou.coreui.components.patterns
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -12,6 +15,8 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 
 /**
  * The one desktop pointer vocabulary of the list grammar.
@@ -107,6 +112,39 @@ fun Modifier.threadLongPress(
             onTap = onTap?.let { tap -> { tap() } },
             onLongPress = onLongClick?.let { long -> { long() } },
         )
+    }
+}
+
+/**
+ * Long-press for a rendered body that must not steal a link or an already-claimed press.
+ *
+ * Unlike [threadLongPress] this detector never consumes: text selection, a link handler or a
+ * child control that consumed the gesture wins. The callback runs only when the press is
+ * still unconsumed and the offset under the pointer carries no
+ * [androidx.compose.ui.text.LinkAnnotation]. [layout] is the text's latest layout, which the
+ * caller captures with `onTextLayout`.
+ */
+fun Modifier.threadBodyLongPress(
+    text: AnnotatedString,
+    layout: () -> TextLayoutResult?,
+    onLongPress: (() -> Unit)?,
+): Modifier {
+    if (onLongPress == null) return this
+    return pointerInput(text, onLongPress) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (down.isConsumed) return@awaitEachGesture
+            val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+            if (longPress.isConsumed) return@awaitEachGesture
+            val result = layout() ?: return@awaitEachGesture
+            val offset = result.getOffsetForPosition(longPress.position)
+                .coerceIn(0, text.length)
+            val end = (offset + 1).coerceAtMost(text.length)
+            if (offset < end && text.getLinkAnnotations(offset, end).isNotEmpty()) {
+                return@awaitEachGesture
+            }
+            onLongPress()
+        }
     }
 }
 

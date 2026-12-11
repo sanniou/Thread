@@ -177,9 +177,16 @@ object ThreadReducer {
         is ThreadEvent.EditFailed,
         ThreadEvent.DismissComposerError -> ThreadReducerComposer.reduce(state, event)
 
-        // 引用块菜单与浏览器出口：纯动作，不依赖分页/编辑器状态。
+        // 引用块菜单、引用面板与浏览器出口：纯动作，不依赖分页/编辑器状态。
         is CopyQuoteText,
         is CopyQuoteFloor,
+        is CopyPostBody,
+        is OpenReference,
+        is ReferenceLoaded,
+        is ReferenceFailed,
+        RetryReference,
+        DismissReference,
+        CopyReferenceNumber,
         is OpenExternalUrl,
         is ShowNotice -> ThreadQuoteActionReducer.reduce(state, event)
 
