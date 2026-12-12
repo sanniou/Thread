@@ -221,13 +221,21 @@ fun ThreadReaderPane(
                 },
                 label = "thread-reader-topic",
             ) { current ->
-                ReaderBody(
-                    state = current,
-                    onEvent = onEvent,
-                    onOpenProfile = onOpenProfile,
-                    onOpenReference = onOpenReference,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // The viewer pages the whole loaded thread, the way TiebaLite hands it
+                // `threadInfo.media`: one deduped list in reading order, with each floor's
+                // own run mapped onto it so a tap lands on the picture that was clicked.
+                val gallery = remember(current.posts) { threadImageCollection(current.posts) }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalThreadImageCollection provides gallery,
+                ) {
+                    ReaderBody(
+                        state = current,
+                        onEvent = onEvent,
+                        onOpenProfile = onOpenProfile,
+                        onOpenReference = onOpenReference,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             when {
                 state.canCompose -> ComposerDock(state = state, onEvent = onEvent)

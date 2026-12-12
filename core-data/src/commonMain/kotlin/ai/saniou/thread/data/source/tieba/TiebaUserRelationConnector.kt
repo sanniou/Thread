@@ -152,9 +152,7 @@ class TiebaUserRelationConnector(
         return portrait.substringAfterLast('/')
     }
 
-    private fun portraitUrl(portrait: String): String =
-        if (portrait.startsWith("http")) portrait
-        else "https://tb.himg.baidu.com/sys/portrait/item/$portrait"
+    private fun portraitUrl(portrait: String): String = tiebaPortraitUrl(portrait).orEmpty()
 
     private fun mimeFromName(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
         "jpg", "jpeg" -> "image/jpeg"

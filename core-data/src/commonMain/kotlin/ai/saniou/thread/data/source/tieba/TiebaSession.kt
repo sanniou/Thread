@@ -18,8 +18,8 @@ internal suspend fun TiebaParameterProvider.ensureTbs(webApi: WebTiebaApi): Stri
     return profile.tbs
 }
 
-internal fun portraitUrl(portrait: String?): String? {
-    val value = portrait?.takeIf(String::isNotBlank) ?: return null
-    return if (value.startsWith("http")) value
-    else "https://tb.himg.baidu.com/sys/portrait/item/$value"
-}
+/**
+ * Portrait token -> loadable avatar URL. Kept as a name here because the session helpers were
+ * the first caller; the implementation (and the TLS-valid host) lives in [TiebaUrls].
+ */
+internal fun portraitUrl(portrait: String?): String? = tiebaPortraitUrl(portrait)

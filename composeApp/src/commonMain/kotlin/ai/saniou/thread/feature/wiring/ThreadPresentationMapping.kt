@@ -283,6 +283,9 @@ internal fun Comment.toReplyPost(
         ThreadNestedReply(
             id = reply.id,
             authorName = reply.author.displayAuthorName(capabilities),
+            // Tieba's `sub_post_list[].author.portrait` is on every preview row; dropping it
+            // here was why 楼中楼 rows had no avatar at all even though the payload carried one.
+            authorAvatarUrl = reply.author.avatar.orEmpty(),
             body = reply.content,
             floor = reply.floor,
             timeLabel = relativeTimeLabel(now, reply.createdAt.toEpochMilliseconds()),

@@ -280,7 +280,7 @@ internal fun SearchForumBean.ForumInfoBean.toChannel(): Channel? {
         topicCount = null,
         postCount = postNum.toLongOrNull(),
         autoDelete = null,
-        logoUrl = avatar,
+        logoUrl = tiebaArtworkUrl(avatar),
         icon = "font-awesome:fa-comments",
     )
 }
@@ -391,9 +391,7 @@ internal fun SearchThreadBean.ThreadInfoBean.toComment(): Comment {
     )
 }
 
-private fun portraitUrl(portrait: String): String =
-    if (portrait.startsWith("http")) portrait
-    else "https://tb.himg.baidu.com/sys/portrait/item/$portrait"
+private fun portraitUrl(portrait: String): String = tiebaPortraitUrl(portrait).orEmpty()
 
 private fun parseSearchTime(time: String, modifiedTime: Long): Instant {
     time.toLongOrNull()?.let { return Instant.fromEpochSeconds(it) }

@@ -264,12 +264,19 @@ class TiebaSource(
     ): Result<PagedResult<Topic>> {
         val page = cursor?.toIntOrNull() ?: 1
         return runCatching {
-            // legacy 行为保持不变：只要这一页非空就继续（旧 UI 依赖这个游标语义）。
+            // Legacy 游标（页码字符串）语义仍是"这一页的第几个 pn"；但"是否还有下一个"
+            // 不再用"本页非空"推断——满页不是证据（最后一页也可能满）。`frsPage` 的
+            // `data.page.has_more` / `has_prev` 才是服务端声明，缺 `data.page` 时该页
+            // 只有一页可用（不再凭空发下一页）。
             val result = fetchForumTopicsPage(channelId, page, loadTypeFor(page))
             PagedResult(
                 data = result.topics,
-                prevCursor = if (page > 1) (page - 1).toString() else null,
-                nextCursor = if (result.topics.isNotEmpty()) (page + 1).toString() else null,
+                prevCursor = if (result.hasPrevious == true && page > 1) {
+                    (page - 1).toString()
+                } else {
+                    null
+                },
+                nextCursor = if (result.hasMore == true) (page + 1).toString() else null,
             )
         }
     }
@@ -313,13 +320,24 @@ class TiebaSource(
         // （最后一页也可能是满的），所以 `total` 保持 null。
         val hasMore = result.hasMore
             ?: throw IllegalStateException("Tieba frsPage response is missing data.page")
-        tokens.page(result.topics, page, hasMore)
+        tokens.page(
+            items = result.topics,
+            nativePage = page,
+            hasMore = hasMore,
+            // `frsPage` reports `has_prev` in the same `Page` message as `has_more`; using the
+            // server's answer stops the list from offering a 上一页 the server would refuse.
+            hasPrevious = result.hasPrevious,
+        )
     }
 
-    /** 一页 `frsPage`：`hasMore` 为 null 表示响应里没有 `data.page`（只有 legacy 允许）。 */
+    /**
+     * 一页 `frsPage`：`hasMore` 为 null 表示响应里没有 `data.page`（只有 legacy 允许）；
+     * `hasPrevious` 是服务端自己的 `page.has_prev`（null 表示这次响应没说）。
+     */
     private data class ForumTopicsPage(
         val topics: List<Topic>,
         val hasMore: Boolean?,
+        val hasPrevious: Boolean? = null,
     )
 
     private suspend fun fetchForumTopicsPage(
@@ -376,7 +394,12 @@ class TiebaSource(
         val topics = TiebaMapper.mapFrsPageResponseToTopics(response, forumName, forumName)
         // `page.has_more == 1` 是唯一的“还有更多”信号；缺 `data.page` 时交给调用方决定
         // （legacy 沿用“非空即继续”，令牌分页则拒绝）。
-        return ForumTopicsPage(topics, response.data_?.page?.let { it.has_more == 1 })
+        val serverPage = response.data_?.page
+        return ForumTopicsPage(
+            topics = topics,
+            hasMore = serverPage?.let { it.has_more == 1 },
+            hasPrevious = serverPage?.let { it.has_prev == 1 },
+        )
     }
 
 
@@ -404,6 +427,10 @@ class TiebaSource(
             nativePage = page,
             hasMore = result.hasMore,
             totalPages = result.totalPage?.toLong(),
+            // The reader's 上一页 button must follow the server: `pbPage` answers `has_prev`,
+            // and a page-2 window with `has_prev=0` (a po-only or reverse read) has no
+            // backwards page to serve even though its ordinal is past the base.
+            hasPrevious = result.hasPrevious,
         )
     }
 
@@ -411,6 +438,8 @@ class TiebaSource(
         val comments: List<Comment>,
         val hasMore: Boolean,
         val totalPage: Int?,
+        /** The server's own `page.has_prev`; null when this response carried no `data.page`. */
+        val hasPrevious: Boolean? = null,
     )
 
     private suspend fun fetchTopicCommentsPage(
@@ -464,16 +493,24 @@ class TiebaSource(
         }
 
         val comments = TiebaMapper.mapPbPageResponseToComments(response, threadId)
-        // `pbPage.page.total_page` 是服务端总数，优先；否则满页则继续下一页。
-        val totalPage = response.data_?.page?.total_page?.takeIf { it > 0 }
+        val serverPage = response.data_?.page
+        // `pbPage.page.total_page` 是服务端总页数，优先；否则用服务端自己的 `has_more`；
+        // 两者都没有时才回退到“满页则可能还有”，回退写在报告里，不假装是服务端声明。
+        val totalPage = serverPage?.total_page?.takeIf { it > 0 }
         val hasMore = when {
             // Pages are zero-based: total_page=2 means pn 0 and 1, so the last
             // page is totalPage - 1, not totalPage.
             totalPage != null -> page < totalPage - 1
+            serverPage != null -> serverPage.has_more == 1
             comments.size >= TIEBA_PAGE_SIZE -> true
             else -> false
         }
-        return CommentPageResult(comments, hasMore, totalPage)
+        return CommentPageResult(
+            comments = comments,
+            hasMore = hasMore,
+            totalPage = totalPage,
+            hasPrevious = serverPage?.let { it.has_prev == 1 },
+        )
     }
 
     override suspend fun jump(
@@ -497,7 +534,9 @@ class TiebaSource(
         // Zero-based native page: floor 1 belongs to pn=0, floors 31..60 to pn=1.
         val page = (((floor - 1) / pageSize)).toInt()
         val result = fetchTopicCommentsPage(threadId, page, isPoOnly, isReverse = false)
-        // 跳页是替换：没有可续接的前后令牌，落地页就是这一页。
+        // 跳页是替换：next/previous 令牌都刻着调用方的查询指纹，而 jump 只拿到楼层号，
+        // 造不出能被下一次请求接受的令牌（伪造一个会让调用方吃到 StalePageToken）。
+        // 所以这里两个方向都保持 null，跳页只声明“落地页就是这一页”。
         Page(
             items = result.comments,
             next = null,
@@ -622,12 +661,20 @@ class TiebaSource(
             // 只有服务端没给 `data.page` 时才回退到“满页即可能还有”，
             // 回退写在报告里，不假装是服务端声明。
             hasMore = when {
+                // `pbFloor` answers `current_page`/`total_page` in the same 1-based space as
+                // the `pn` we send, which is exactly what the reference reads
+                // (`SubPostsViewModel`: `page.current_page < page.total_page`).
                 serverPage != null && serverPage.total_page > 0 ->
                     serverPage.current_page < serverPage.total_page
 
+                // `total_count` is the row total across every page, not "rows left": comparing
+                // it with this page's size ended the list after page 1 on any thread with more
+                // than one page. Derive the page count from it instead.
                 serverPage != null && serverPage.total_count > 0 ->
-                    comments.size < serverPage.total_count
+                    page < (serverPage.total_count + SUB_COMMENT_PAGE_SIZE - 1) / SUB_COMMENT_PAGE_SIZE
 
+                // Neither flag present: fall back to "this page was full", reported as a
+                // fallback, never presented as a server declaration.
                 else -> comments.size >= SUB_COMMENT_PAGE_SIZE
             },
             currentPage = serverPage?.current_page,

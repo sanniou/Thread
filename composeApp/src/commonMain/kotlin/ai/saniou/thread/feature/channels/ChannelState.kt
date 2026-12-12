@@ -18,6 +18,15 @@ data class ChannelTopic(
     val topicId: String,
     val feed: FeedItem,
     val pinned: Boolean = false,
+    /**
+     * The topic's own first picture, as the payload reported it.
+     *
+     * The rows used to paint the *channel's* logo on every topic because the feed row carries
+     * no image at all — the same board artwork repeated down the list. A topic with a real
+     * image now shows it; a topic without one keeps the author's initials disc instead of
+     * borrowing the board's logo, so the list never claims a cover the thread does not have.
+     */
+    val coverUrl: String? = null,
 ) {
     val id: String
         get() = feed.id

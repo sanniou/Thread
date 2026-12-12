@@ -73,7 +73,7 @@ internal fun HistoryForumInfo.toRecentChannel(): Channel? {
         topicCount = null,
         postCount = null,
         autoDelete = null,
-        logoUrl = avatar.takeIf(String::isNotBlank)?.let(::tiebaPortraitUrl),
+        logoUrl = tiebaArtworkUrl(avatar),
         // The payload does not say whether the reader follows the board; the catalog's
         // own follow flag stays the only source of truth, so this is left unknown.
         isFollowed = null,

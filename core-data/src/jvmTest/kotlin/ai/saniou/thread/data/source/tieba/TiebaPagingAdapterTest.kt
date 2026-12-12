@@ -38,6 +38,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -463,6 +464,104 @@ class TiebaPagingAdapterTest {
         }
     }
 
+    @Test
+    fun channelPreviousTokenFollowsTheServersHasPrev() = runBlocking {
+        TestDb().use { db ->
+            // Page 2 with `has_prev=0` is what a filtered/po-only forum window answers: the
+            // ordinal says "not the first page", the server says "there is nothing before it".
+            ktorfitContract(
+                protobuf("/c/f/frs/page", frsPage((1..30).toList(), hasMore = 1, hasPrev = 0)),
+                protobuf("/c/f/frs/page", frsPage((31..60).toList(), hasMore = 1, hasPrev = 0)),
+                protobuf("/c/f/frs/page", frsPage((61..90).toList(), hasMore = 0, hasPrev = 1)),
+            ).use { contract ->
+                val source = contract.source(db)
+                val first = source.getChannelTopicsPage(
+                    channelId = "42",
+                    request = PageRequest(limit = 30, queryFingerprint = "all"),
+                ).getOrThrow()
+
+                val second = source.getChannelTopicsPage(
+                    channelId = "42",
+                    request = PageRequest(
+                        anchor = PageAnchor.After(requireNotNull(first.next)),
+                        limit = 30,
+                        queryFingerprint = "all",
+                    ),
+                ).getOrThrow()
+                assertEquals(2, second.pageIndex)
+                assertNull(
+                    second.previous,
+                    "has_prev=0 must not be turned into a 上一页 the server would refuse",
+                )
+
+                val third = source.getChannelTopicsPage(
+                    channelId = "42",
+                    request = PageRequest(
+                        anchor = PageAnchor.After(requireNotNull(second.next)),
+                        limit = 30,
+                        queryFingerprint = "all",
+                    ),
+                ).getOrThrow()
+                assertEquals(3, third.pageIndex)
+                assertTrue(third.previous != null, "has_prev=1 offers the previous page")
+            }
+        }
+    }
+
+    @Test
+    fun commentsUseTheServersHasMoreWhenNoTotalPageIsSent() = runBlocking {
+        TestDb().use { db ->
+            ktorfitContract(
+                // A full page with `has_more=0`: the old "page looks full" fallback would
+                // have asked for another page forever.
+                protobuf("/c/f/pb/page", pbPage(floors = (1..30).toList(), totalPage = 0, hasMore = 0)),
+            ).use { contract ->
+                val source = contract.source(db)
+                val page = source.getTopicCommentsPage(
+                    threadId = "777",
+                    isPoOnly = false,
+                    isReverse = false,
+                    request = PageRequest(limit = 30, queryFingerprint = "all"),
+                ).getOrThrow()
+
+                assertEquals(30, page.items.size)
+                assertFalse(page.hasMore, "has_more=0 ends the list even when the page is full")
+                assertNull(page.next)
+            }
+        }
+    }
+
+    @Test
+    fun commentPreviousTokenFollowsTheServersHasPrev() = runBlocking {
+        TestDb().use { db ->
+            ktorfitContract(
+                protobuf("/c/f/pb/page", pbPage(floors = (1..30).toList(), totalPage = 3)),
+                protobuf("/c/f/pb/page", pbPage(floors = (31..60).toList(), totalPage = 3, hasPrev = 0)),
+            ).use { contract ->
+                val source = contract.source(db)
+                val first = source.getTopicCommentsPage(
+                    threadId = "777",
+                    isPoOnly = false,
+                    isReverse = false,
+                    request = PageRequest(limit = 30, queryFingerprint = "all"),
+                ).getOrThrow()
+
+                val second = source.getTopicCommentsPage(
+                    threadId = "777",
+                    isPoOnly = false,
+                    isReverse = false,
+                    request = PageRequest(
+                        anchor = PageAnchor.After(requireNotNull(first.next)),
+                        limit = 30,
+                        queryFingerprint = "all",
+                    ),
+                ).getOrThrow()
+                assertEquals(2, second.pageIndex)
+                assertNull(second.previous, "has_prev=0 wins over the page ordinal")
+            }
+        }
+    }
+
     // ---- fixtures ----
 
     private fun KtorfitContract.source(db: TestDb): TiebaSource = TiebaSource(
@@ -482,14 +581,19 @@ class TiebaPagingAdapterTest {
             contentType = ContentType.Application.ProtoBuf,
         )
 
-    private fun frsPage(ids: List<Int>, hasMore: Int): FrsPageResponse = FrsPageResponse(
+    private fun frsPage(ids: List<Int>, hasMore: Int, hasPrev: Int = 0): FrsPageResponse = FrsPageResponse(
         error = Error(error_code = 0),
         data_ = FrsPageResponseData(
             forum = com.huanchengfly.tieba.post.api.models.protos.frsPage.ForumInfo(
                 id = 42,
                 name = "测试吧",
             ),
-            page = Page(page_size = 30, current_page = 1, has_more = hasMore),
+            page = Page(
+                page_size = 30,
+                current_page = 1,
+                has_more = hasMore,
+                has_prev = hasPrev,
+            ),
             thread_list = ids.map { id ->
                 ThreadInfo(
                     id = id.toLong(),
@@ -547,10 +651,18 @@ class TiebaPagingAdapterTest {
         floors: List<Int>,
         totalPage: Int,
         poOnly: Boolean = false,
+        hasMore: Int = 1,
+        hasPrev: Int = 1,
     ): PbPageResponse = PbPageResponse(
         error = Error(error_code = 0),
         data_ = PbPageResponseData(
-            page = Page(page_size = 30, current_page = 1, total_page = totalPage),
+            page = Page(
+                page_size = 30,
+                current_page = 1,
+                total_page = totalPage,
+                has_more = hasMore,
+                has_prev = hasPrev,
+            ),
             post_list = floors.map { floor ->
                 Post(
                     id = (1000 + floor).toLong(),

@@ -42,7 +42,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -173,17 +176,58 @@ fun ThreadTopicListPane(
                     modifier = Modifier.align(Alignment.Center),
                 )
 
-                else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(items = state.topics, key = { topic -> topic.id }) { topic ->
-                        TopicRow(
-                            topic = topic,
-                            coverUrl = state.topicCoverUrl(topic),
-                            selected = topic.topicId == selectedTopicId,
-                            onClick = { onSelectTopic(topic.topicId) },
-                        )
+                else -> {
+                    // End-of-list prefetch, the same rule as the reader: the footer button is
+                    // the manual retry, but normal scrolling continues the list by itself.
+                    // The key is the loaded row count (Tieba's channel tokens carry no page
+                    // index the pane can see), so each appended page fires once; the in-flight
+                    // phase is the guard and a recorded page error stops the automatic path
+                    // until the reader presses 重试.
+                    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    val autoLoadKey = state.topics.size
+                    var autoLoadedKey by remember(listState) { mutableStateOf<Int?>(null) }
+                    val nearBottom by remember(listState, autoLoadKey) {
+                        androidx.compose.runtime.derivedStateOf {
+                            val info = listState.layoutInfo
+                            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index
+                                ?: return@derivedStateOf false
+                            lastVisible >= info.totalItemsCount - 3
+                        }
                     }
-                    item(key = "topic-list-footer") {
-                        TopicListFooter(state = state, onEvent = onEvent)
+                    LaunchedEffect(
+                        nearBottom,
+                        state.hasMore,
+                        state.topicsPhase,
+                        autoLoadKey,
+                        state.loadMoreError,
+                    ) {
+                        if (!nearBottom || !state.hasMore) return@LaunchedEffect
+                        if (state.topicsPhase == ChannelTopicsPhase.LoadingMore) {
+                            return@LaunchedEffect
+                        }
+                        if (state.loadMoreError != null) return@LaunchedEffect
+                        if (autoLoadedKey == autoLoadKey) return@LaunchedEffect
+                        autoLoadedKey = autoLoadKey
+                        kotlinx.coroutines.delay(200)
+                        onEvent(ChannelEvent.LoadMore)
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag(ThreadChannelsTestTags.TopicRows),
+                    ) {
+                        items(items = state.topics, key = { topic -> topic.id }) { topic ->
+                            TopicRow(
+                                topic = topic,
+                                coverUrl = state.topicCoverUrl(topic),
+                                selected = topic.topicId == selectedTopicId,
+                                onClick = { onSelectTopic(topic.topicId) },
+                            )
+                        }
+                        item(key = "topic-list-footer") {
+                            TopicListFooter(state = state, onEvent = onEvent)
+                        }
                     }
                 }
             }
@@ -455,14 +499,12 @@ private fun TopicListFooter(state: ChannelState, onEvent: (ChannelEvent) -> Unit
 }
 
 /**
- * Real cover of a topic row: the channel's square logo, else its banner.
+ * Real cover of a topic row: the topic's own first picture, else nothing.
  *
- * The feed mapper carries no per-topic image today, so a topic whose board has no artwork
- * keeps the author's initial disc instead of a fabricated picture.
+ * The board gives a topic row its own thumbnail; repeating the *channel's* logo on every row
+ * said "this is the board" thirty times and, when the board's artwork was unreachable, made
+ * the whole list look broken. A topic with no image therefore keeps the author's initials
+ * disc (see [TopicRow]) rather than a borrowed logo.
  */
-private fun ChannelState.topicCoverUrl(topic: ChannelTopic): String? {
-    val channel = topic.feed.channelId.takeIf { it.isNotBlank() }?.let(::channel)
-        ?: selectedChannel
-    return channel?.logoUrl?.takeIf { it.isNotBlank() }
-        ?: channel?.bannerUrl?.takeIf { it.isNotBlank() }
-}
+private fun ChannelState.topicCoverUrl(topic: ChannelTopic): String? =
+    topic.coverUrl?.takeIf { it.isNotBlank() }

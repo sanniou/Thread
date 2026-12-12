@@ -82,6 +82,19 @@ internal fun NestedReplyRow(
                 horizontalArrangement = Arrangement.spacedBy(spacing.s6),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // The 楼中楼 author's own portrait from `sub_post_list[].author.portrait`.
+                // A row whose payload carried no portrait paints no avatar at all: an
+                // initials disc here would stand in for a picture the source could have sent,
+                // and the board's nested row is text-first anyway.
+                val nestedAvatar = reply.authorAvatarUrl.takeIf { it.isNotBlank() }
+                if (nestedAvatar != null) {
+                    ThreadAvatar(
+                        name = reply.authorName,
+                        size = ThreadLayout.nestedAvatar,
+                        url = nestedAvatar,
+                        contentDescription = "楼中楼 ${reply.authorName} 的头像",
+                    )
+                }
                 BasicText(
                     text = reply.authorName.ifBlank { "匿名" },
                     style = typography.bodyStrong.copy(color = colors.ink),

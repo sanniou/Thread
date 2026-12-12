@@ -99,6 +99,15 @@ object ThreadChannelsTestTags {
     /** 吧内搜索 entry in the channel header; opens the source's in-forum search field. */
     const val ChannelSearch: String = "thread-channels-channel-search"
 
+    /** 关注 / 取消关注 in the channel header's primary action row. */
+    const val ChannelFollow: String = "thread-channels-channel-follow"
+
+    /** The topic rows list; tests scroll it to prove the channel's auto-paging. */
+    const val TopicRows: String = "thread-channels-topic-rows"
+
+    /** The single 精华 selector in the sort row (opens the classify bucket list). */
+    const val ChannelClassify: String = "thread-channels-channel-classify"
+
     /** Draggable pane dividers; widths persist through AppearancePreferences. */
     const val ChannelDivider: String = "thread-channels-channel-divider"
     const val TopicDivider: String = "thread-channels-topic-divider"

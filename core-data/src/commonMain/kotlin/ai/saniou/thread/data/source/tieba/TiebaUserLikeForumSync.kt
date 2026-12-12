@@ -76,7 +76,7 @@ internal fun UserLikeForumBean.ForumBean.toChannel(): Channel? {
         topicCount = null,
         postCount = null,
         autoDelete = null,
-        logoUrl = avatar,
+        logoUrl = tiebaArtworkUrl(avatar),
         icon = "font-awesome:fa-comments",
     )
 }

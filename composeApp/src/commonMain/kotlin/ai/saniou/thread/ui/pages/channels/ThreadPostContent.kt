@@ -72,7 +72,11 @@ internal fun PostContent(
         verticalArrangement = Arrangement.spacedBy(spacing.s12),
     ) {
         post.quote?.let { QuoteBlock(it) }
-        PostImages(images = post.images.filter { it.kind == MediaKind.Image })
+        // `post.id` lets the grid hand the viewer the thread-wide list at the right index.
+        PostImages(
+            images = post.images.filter { it.kind == MediaKind.Image },
+            postId = post.id,
+        )
         post.poll?.let {
             PollCard(postId = post.id, poll = it, canVote = canVotePoll, onEvent = onEvent)
         }

@@ -111,8 +111,8 @@ internal fun mapGetForumDetailResponse(
         forumName = name,
         // Tieba only exposes one forum name; keep displayName for sources that differ.
         displayName = null,
-        avatarUrl = info?.avatar_origin?.takeIf(String::isNotBlank)
-            ?: info?.avatar?.takeIf(String::isNotBlank),
+        avatarUrl = tiebaArtworkUrl(info?.avatar_origin?.takeIf(String::isNotBlank))
+            ?: tiebaArtworkUrl(info?.avatar),
         intro = intro,
         memberCount = info?.member_count?.takeIf { it > 0 }?.toLong(),
         threadCount = info?.thread_count?.takeIf { it > 0 }?.toLong(),
@@ -191,6 +191,3 @@ internal fun mapSimpleThreadInfoToTopic(
     )
 }
 
-internal fun tiebaPortraitUrl(portrait: String): String =
-    if (portrait.startsWith("http")) portrait
-    else "https://tb.himg.baidu.com/sys/portrait/item/$portrait"

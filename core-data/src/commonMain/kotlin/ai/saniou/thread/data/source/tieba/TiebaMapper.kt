@@ -46,7 +46,7 @@ object TiebaMapper {
                 topicCount = null,
                 postCount = null,
                 autoDelete = null,
-                logoUrl = forum.avatar,
+                logoUrl = tiebaArtworkUrl(forum.avatar),
                 icon = "font-awesome:fa-comments"
             )
         }
@@ -69,7 +69,7 @@ object TiebaMapper {
                 topicCount = null,
                 postCount = null,
                 autoDelete = null,
-                logoUrl = forum.avatar,
+                logoUrl = tiebaArtworkUrl(forum.avatar),
                 icon = "font-awesome:fa-comments"
             )
         }
@@ -150,17 +150,16 @@ object TiebaMapper {
                 name = response.userList?.find { it.id == thread.authorId }?.nameShow
                     ?: response.userList?.find { it.id == thread.authorId }?.name
                     ?: "Unknown",
-                avatar = response.userList?.find { it.id == thread.authorId }?.portrait?.let {
-                    "https://tb.himg.baidu.com/sys/portrait/item/$it"
-                },
+                avatar = response.userList?.find { it.id == thread.authorId }?.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME
             )
 
             val images = thread.media?.mapNotNull { media ->
                 if (media.type == "3") { // Image type
                     Image(
-                        originalUrl = media.bigPic ?: media.originPic ?: media.srcPic ?: "",
-                        thumbnailUrl = media.srcPic ?: media.bigPic ?: "",
+                        originalUrl = tiebaArtworkUrl(media.bigPic ?: media.originPic ?: media.srcPic)
+                            .orEmpty(),
+                        thumbnailUrl = tiebaArtworkUrl(media.srcPic ?: media.bigPic).orEmpty(),
                         width = null, // Width/Height not available in MediaInfoBean
                         height = null
                     )
@@ -199,7 +198,7 @@ object TiebaMapper {
         val author = Author(
             id = authorBean?.id ?: "0",
             name = authorBean?.nameShow ?: authorBean?.name ?: "Unknown",
-            avatar = authorBean?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+            avatar = authorBean?.portrait?.let { tiebaPortraitUrl(it) },
             sourceName = SOURCE_NAME
         )
 
@@ -214,9 +213,10 @@ object TiebaMapper {
         val images = mainPost?.content?.filter { it.type == "3" }
             ?.map { contentBean: ThreadContentBean.ContentBean ->
                 Image(
-                    originalUrl = contentBean.bigCdnSrc ?: contentBean.cdnSrc ?: contentBean.src
-                    ?: "",
-                    thumbnailUrl = contentBean.cdnSrc ?: contentBean.src ?: "",
+                    originalUrl = tiebaArtworkUrl(
+                        contentBean.bigCdnSrc ?: contentBean.cdnSrc ?: contentBean.src,
+                    ).orEmpty(),
+                    thumbnailUrl = tiebaArtworkUrl(contentBean.cdnSrc ?: contentBean.src).orEmpty(),
                     width = contentBean.width?.toIntOrNull(),
                     height = contentBean.height?.toIntOrNull()
                 )
@@ -291,7 +291,7 @@ object TiebaMapper {
             author = Author(
                 id = authorId ?: author?.id ?: "0",
                 name = author?.nameShow ?: author?.name ?: "Unknown",
-                avatar = author?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                avatar = author?.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME,
             ),
             createdAt = time?.toLongOrNull()?.let(Instant::fromEpochSeconds)
@@ -300,8 +300,10 @@ object TiebaMapper {
             content = contentItems.joinToString("") { item -> TiebaContentMarkup.toBodyMarkup(item) },
             images = contentItems.filter { it.type == "3" }.map { item ->
                 Image(
-                    originalUrl = item.bigCdnSrc ?: item.cdnSrc ?: item.src.orEmpty(),
-                    thumbnailUrl = item.cdnSrc ?: item.src.orEmpty(),
+                    originalUrl = tiebaArtworkUrl(
+                        item.bigCdnSrc ?: item.cdnSrc ?: item.src,
+                    ).orEmpty(),
+                    thumbnailUrl = tiebaArtworkUrl(item.cdnSrc ?: item.src).orEmpty(),
                     width = item.width?.toIntOrNull(),
                     height = item.height?.toIntOrNull(),
                 )
@@ -321,7 +323,7 @@ object TiebaMapper {
             val author = Author(
                 id = post.author.id ?: "0",
                 name = post.author.nameShow ?: post.author.name ?: "Unknown",
-                avatar = post.author.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                avatar = post.author.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME
             )
 
@@ -368,15 +370,15 @@ object TiebaMapper {
             val author = Author(
                 id = thread.authorId.toString(),
                 name = authorUser?.nameShow ?: authorUser?.name ?: "Unknown",
-                avatar = authorUser?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                avatar = authorUser?.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME
             )
 
             val images = thread.media.mapNotNull { media ->
                 if (media.type == 3) {
                     Image(
-                        originalUrl = media.bigPic,
-                        thumbnailUrl = media.srcPic,
+                        originalUrl = tiebaArtworkUrl(media.bigPic).orEmpty(),
+                        thumbnailUrl = tiebaArtworkUrl(media.srcPic).orEmpty(),
                         width = media.width,
                         height = media.height
                     )
@@ -410,15 +412,15 @@ object TiebaMapper {
             val author = Author(
                 id = thread.author?.id?.toString() ?: thread.authorId.toString(),
                 name = thread.author?.nameShow ?: thread.author?.name ?: "",
-                avatar = thread.author?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                avatar = thread.author?.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME
             )
 
             val images = thread.media.mapNotNull { media ->
                 if (media.type == 3) {
                     Image(
-                        originalUrl = media.bigPic,
-                        thumbnailUrl = media.srcPic,
+                        originalUrl = tiebaArtworkUrl(media.bigPic).orEmpty(),
+                        thumbnailUrl = tiebaArtworkUrl(media.srcPic).orEmpty(),
                         width = media.width,
                         height = media.height
                     )
@@ -456,15 +458,15 @@ object TiebaMapper {
             val author = Author(
                 id = thread.authorId.toString(),
                 name = thread.author?.nameShow ?: thread.author?.name ?: "Unknown",
-                avatar = thread.author?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                avatar = thread.author?.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME
             )
 
             val images = thread.media.mapNotNull { media ->
                 if (media.type == 3) {
                     Image(
-                        originalUrl = media.bigPic,
-                        thumbnailUrl = media.srcPic,
+                        originalUrl = tiebaArtworkUrl(media.bigPic).orEmpty(),
+                        thumbnailUrl = tiebaArtworkUrl(media.srcPic).orEmpty(),
                         width = media.width,
                         height = media.height
                     )
@@ -499,15 +501,15 @@ object TiebaMapper {
             val author = Author(
                 id = thread.authorId.toString(),
                 name = thread.author?.nameShow ?: thread.author?.name ?: "Unknown",
-                avatar = thread.author?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                avatar = thread.author?.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME
             )
 
             val images = thread.media.mapNotNull { media ->
                 if (media.type == 3) {
                     Image(
-                        originalUrl = media.bigPic,
-                        thumbnailUrl = media.srcPic,
+                        originalUrl = tiebaArtworkUrl(media.bigPic).orEmpty(),
+                        thumbnailUrl = tiebaArtworkUrl(media.srcPic).orEmpty(),
                         width = media.width,
                         height = media.height
                     )
@@ -546,8 +548,8 @@ object TiebaMapper {
                 commentCount = topic.discussNum,
                 images = if (topic.topicPic.isNotEmpty()) listOf(
                     Image(
-                        topic.topicPic,
-                        topic.topicPic,
+                        tiebaArtworkUrl(topic.topicPic).orEmpty(),
+                        tiebaArtworkUrl(topic.topicPic).orEmpty(),
                         null,
                         null
                     )
@@ -599,8 +601,8 @@ object TiebaMapper {
                 commentCount = topic.discuss_num,
                 images = if (topic.topic_pic.isNotEmpty()) listOf(
                     Image(
-                        topic.topic_pic,
-                        topic.topic_pic,
+                        tiebaArtworkUrl(topic.topic_pic).orEmpty(),
+                        tiebaArtworkUrl(topic.topic_pic).orEmpty(),
                         null,
                         null
                     )
@@ -631,7 +633,7 @@ object TiebaMapper {
         val author = Author(
             id = mainPost?.author_id?.toString() ?: thread.authorId.toString(),
             name = authorUser?.nameShow ?: authorUser?.name ?: "Unknown",
-            avatar = authorUser?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+            avatar = authorUser?.portrait?.let { tiebaPortraitUrl(it) },
             sourceName = SOURCE_NAME
         )
 
@@ -640,15 +642,15 @@ object TiebaMapper {
                 0 -> content.text
                 1 -> "<a href=\"${content.link}\">${content.text}</a>"
                 2 -> if (content.text == "#") "" else content.text
-                3 -> "<img src=\"${content.bigCdnSrc}\" />"
+                3 -> "<img src=\"${tiebaArtworkUrl(content.bigCdnSrc).orEmpty()}\" />"
                 else -> content.text
             }
         } ?: ""
 
         val images = mainPost?.content?.filter { it.type == 3 }?.map { content ->
             Image(
-                originalUrl = content.bigCdnSrc,
-                thumbnailUrl = content.cdnSrc,
+                originalUrl = tiebaArtworkUrl(content.bigCdnSrc).orEmpty(),
+                thumbnailUrl = tiebaArtworkUrl(content.cdnSrc ?: content.bigCdnSrc).orEmpty(),
                 width = content.width,
                 height = content.height
             )
@@ -778,7 +780,7 @@ object TiebaMapper {
             val author = Author(
                 id = post.author_id.toString(),
                 name = authorUser?.nameShow ?: authorUser?.name ?: "Unknown",
-                avatar = authorUser?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                avatar = authorUser?.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME
             )
 
@@ -833,7 +835,7 @@ object TiebaMapper {
             val author = Author(
                 id = post.author_id.toString(),
                 name = authorUser?.nameShow ?: authorUser?.name ?: "Unknown",
-                avatar = authorUser?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                avatar = authorUser?.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME
             )
 
@@ -881,7 +883,7 @@ object TiebaMapper {
             author = Author(
                 id = authorId.toString(),
                 name = authorUser?.nameShow ?: authorUser?.name ?: "Unknown",
-                avatar = authorUser?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                avatar = authorUser?.portrait?.let { tiebaPortraitUrl(it) },
                 sourceName = SOURCE_NAME,
             ),
             createdAt = sub.time.toLong().let { Instant.fromEpochSeconds(it) },
@@ -915,8 +917,12 @@ object TiebaMapper {
         contents: List<com.huanchengfly.tieba.post.api.models.protos.PbContent>,
     ): List<Image> = contents.filter { it.type == 3 }.map { content ->
         Image(
-            originalUrl = content.bigCdnSrc.ifBlank { content.cdnSrc },
-            thumbnailUrl = content.cdnSrc.ifBlank { content.bigCdnSrc },
+            originalUrl = tiebaArtworkUrl(
+                content.bigCdnSrc.ifBlank { content.cdnSrc },
+            ).orEmpty(),
+            thumbnailUrl = tiebaArtworkUrl(
+                content.cdnSrc.ifBlank { content.bigCdnSrc },
+            ).orEmpty(),
             width = content.width,
             height = content.height,
         )

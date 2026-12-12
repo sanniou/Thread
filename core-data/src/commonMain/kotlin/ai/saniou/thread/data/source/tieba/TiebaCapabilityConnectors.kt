@@ -379,8 +379,7 @@ internal fun UserPostBean.PostBean.toComment(): Comment = Comment(
 private fun UserPostBean.PostBean.toAuthor(): Author = Author(
     id = userId.orEmpty(),
     name = nameShow?.takeIf(String::isNotBlank) ?: userName.orEmpty().ifBlank { "贴吧用户" },
-    avatar = userPortrait?.takeIf(String::isNotBlank)
-        ?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+    avatar = userPortrait?.takeIf(String::isNotBlank)?.let(::tiebaPortraitUrl),
     sourceName = TiebaMapper.SOURCE_NAME,
 )
 

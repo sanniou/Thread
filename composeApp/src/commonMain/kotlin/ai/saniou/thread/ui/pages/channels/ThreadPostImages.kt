@@ -38,7 +38,7 @@ const val ThreadPostImageTileTag: String = "thread-post-image-tile"
  * the viewer pages the whole post even though the grid shows at most nine cells.
  */
 @Composable
-internal fun PostImages(images: List<PostMedia>) {
+internal fun PostImages(images: List<PostMedia>, postId: String? = null) {
     if (images.isEmpty()) return
     // The appearance document can hide inline images; the reader still shows the
     // attachment rows so a file is not silently lost.
@@ -53,7 +53,26 @@ internal fun PostImages(images: List<PostMedia>) {
     val visible = images.take(9)
     val hidden = images.size - visible.size
     val opener = LocalThreadImageOpener.current
-    val items = images.map { ThreadImageItem(url = it.url, description = it.description) }
+    // The viewer previews the whole thread, not this floor: the ambient collection carries every
+    // loaded floor's pictures in reading order, and `indexOf` maps this floor's N-th picture onto
+    // its absolute position so the tap still lands on the cell that was clicked. Without a
+    // collection (a preview or a standalone test) the floor's own list is the honest fallback.
+    val collection = LocalThreadImageCollection.current
+    val threadWide = postId != null && collection.items.isNotEmpty() &&
+        collection.indexOf(postId, 0) != null
+    val items = if (threadWide) {
+        collection.items
+    } else {
+        images.map { ThreadImageItem(url = it.url, description = it.description) }
+    }
+    fun openAt(localIndex: Int) {
+        val absolute = if (threadWide) {
+            collection.indexOf(postId!!, localIndex) ?: localIndex
+        } else {
+            localIndex
+        }
+        opener?.open(items, absolute)
+    }
     if (visible.size == 1) {
         val single = visible.first()
         ImageCell(
@@ -64,7 +83,7 @@ internal fun PostImages(images: List<PostMedia>) {
                 .fillMaxWidth()
                 .aspectRatio(single.aspectRatio())
                 .clip(shape),
-            onClick = { opener?.open(items, 0) },
+            onClick = { openAt(0) },
         )
         return
     }
@@ -89,7 +108,7 @@ internal fun PostImages(images: List<PostMedia>) {
                             .weight(1f)
                             .aspectRatio(16f / 9f)
                             .clip(shape),
-                        onClick = { opener?.open(items, imageIndex) },
+                        onClick = { openAt(imageIndex) },
                     ) {
                         if (hidden > 0 && imageIndex == visible.lastIndex) {
                             Box(

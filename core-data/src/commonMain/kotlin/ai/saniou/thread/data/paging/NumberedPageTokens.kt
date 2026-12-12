@@ -123,10 +123,28 @@ internal class NumberedPageTokens(
         hasMore: Boolean,
         totalItems: Long? = null,
         totalPages: Long? = null,
+        /**
+         * The server's own `has_prev`, when the payload reports one.
+         *
+         * Tieba answers `page.has_prev` on `frsPage` and `pbPage`, and a backwards read can be
+         * refused even on a page whose ordinal is past the base (a reverse/po-only window, a
+         * deleted page, a filtered list). Guessing `previous` from `nativePage > pageBase`
+         * therefore offered a 上一页 the server would not serve. `null` keeps the arithmetic
+         * fallback for surfaces whose payload carries no flag.
+         */
+        hasPrevious: Boolean? = null,
     ): Page<T> = Page(
         items = items,
         next = if (hasMore) encode(nativePage + 1) else null,
-        previous = if (nativePage > pageBase) encode(nativePage - 1) else null,
+        previous = when {
+            // A backwards token only exists for a page that is not the first one; `has_prev=1`
+            // on the first page cannot be honoured and would mint a token for page 0.
+            hasPrevious == false -> null
+            hasPrevious == true && nativePage > pageBase -> encode(nativePage - 1)
+            hasPrevious == true -> null
+            nativePage > pageBase -> encode(nativePage - 1)
+            else -> null
+        },
         hasMore = hasMore,
         totalItems = totalItems,
         totalPages = totalPages,

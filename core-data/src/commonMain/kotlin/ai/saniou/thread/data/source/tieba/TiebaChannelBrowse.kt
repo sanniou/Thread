@@ -93,14 +93,24 @@ class TiebaChannelBrowse(
                 )
             }
         }
-        val hasMore = response.data_?.page?.has_more == 1
+        // The forum-family browse came through the same `frsPage`: the server's own
+        // `has_more`/`has_prev` are the only end/back signals (a full page is not evidence).
+        val serverPage = response.data_?.page
+        val hasMore = serverPage?.has_more == 1
         val topics: List<Topic> = TiebaMapper.mapFrsPageResponseToTopics(
             response = response,
             defaultForumName = channelName,
             defaultForumId = channelId,
         )
         ChannelBrowsePage(
-            page = tokens.page(topics, page, hasMore),
+            page = tokens.page(
+                items = topics,
+                nativePage = page,
+                hasMore = hasMore,
+                // Missing `data.page` keeps the arithmetic fallback (null), but when the
+                // server answered, its `has_prev` decides whether 上一页 exists.
+                hasPrevious = serverPage?.let { it.has_prev == 1 },
+            ),
             meta = if (page == tokens.firstNativePage) response.toBrowseMeta() else null,
         )
     }

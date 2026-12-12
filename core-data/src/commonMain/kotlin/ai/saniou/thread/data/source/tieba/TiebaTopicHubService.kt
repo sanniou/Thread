@@ -125,6 +125,6 @@ private fun TopicDetailBean.RelateForumBean.toChannel(): Channel = Channel(
     topicCount = threadNum.coerceAtLeast(0),
     postCount = postNum.coerceAtLeast(0),
     autoDelete = null,
-    logoUrl = avatar.takeIf(String::isNotBlank),
+    logoUrl = tiebaArtworkUrl(avatar),
     icon = "font-awesome:fa-comments",
 )

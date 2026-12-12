@@ -68,4 +68,9 @@ internal fun Topic.toChannelTopic(
     topicId = id,
     feed = toFeedItem(nowMs, capabilities),
     pinned = false,
+    // The row's real cover: the topic's own first picture (thumbnail when the payload has
+    // one). Null when the thread carries none, which keeps the author's initials disc.
+    coverUrl = images.firstOrNull { it.thumbnailUrl.isNullOrBlank().not() || it.originalUrl.isNotBlank() }
+        ?.let { image -> image.thumbnailUrl?.takeIf(String::isNotBlank) ?: image.originalUrl }
+        ?.takeIf(String::isNotBlank),
 )

@@ -5,11 +5,13 @@ import ai.saniou.coreui.design.primitives.ThreadIconButton
 import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.components.media.MediaKind
 import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.interaction.rememberThreadClipboard
 import ai.saniou.coreui.platform.LocalMediaFileService
 import ai.saniou.coreui.platform.MediaFileService
+import ai.saniou.thread.feature.thread.ThreadPost
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,6 +97,66 @@ fun interface ThreadImageOpener {
 }
 
 val LocalThreadImageOpener = compositionLocalOf<ThreadImageOpener?> { null }
+
+/**
+ * Every image of the loaded thread, in reading order, plus where each floor's own run starts.
+ *
+ * TiebaLite hands the viewer `threadInfo.media` — the whole thread — and opens it at the index
+ * of the tapped picture, so the reader can page from floor 3's second image into floor 7's
+ * first. Thread used to open the viewer with one floor's list, which made the counter read
+ * `2 / 3` inside a 40-floor thread. This type is that whole-thread list: [items] is deduped by
+ * URL (the same picture quoted twice must not appear twice), and [runs] maps a floor's local
+ * index onto the absolute index so a tap still lands on the picture that was clicked.
+ */
+@Immutable
+class ThreadImageCollection(
+    val items: List<ThreadImageItem>,
+    /** post id -> absolute index for each of that post's own images, in payload order. */
+    private val runs: Map<String, List<Int>>,
+) {
+    /** Absolute index of [postId]'s image number [localIndex], or null when it is not here. */
+    fun indexOf(postId: String, localIndex: Int): Int? =
+        runs[postId]?.getOrNull(localIndex)
+
+    val isEmpty: Boolean get() = items.isEmpty()
+
+    companion object {
+        val Empty: ThreadImageCollection = ThreadImageCollection(emptyList(), emptyMap())
+    }
+}
+
+/** Ambient whole-thread image list; [ThreadImageCollection.Empty] outside a reader. */
+val LocalThreadImageCollection = compositionLocalOf { ThreadImageCollection.Empty }
+
+/**
+ * Builds the reader's thread-wide gallery from the floors that are actually loaded.
+ *
+ * Only images the payload really carries are included (no placeholder art), and the first
+ * occurrence of a URL wins so a picture quoted by two floors keeps the earlier position.
+ */
+fun threadImageCollection(posts: List<ThreadPost>): ThreadImageCollection {
+    if (posts.isEmpty()) return ThreadImageCollection.Empty
+    val items = mutableListOf<ThreadImageItem>()
+    val seen = mutableMapOf<String, Int>()
+    val runs = LinkedHashMap<String, List<Int>>()
+    posts.forEach { post ->
+        val images = post.images
+            .filter { it.kind == MediaKind.Image }
+            .mapNotNull { media ->
+                media.url.takeIf { it.isNotBlank() }?.let { url ->
+                    ThreadImageItem(url = url, description = media.description)
+                }
+            }
+        if (images.isEmpty()) return@forEach
+        runs[post.id] = images.map { image ->
+            seen.getOrPut(image.url) {
+                items += image
+                items.lastIndex
+            }
+        }
+    }
+    return ThreadImageCollection(items = items, runs = runs)
+}
 
 /** Backing state of the fullscreen image viewer; the workspace owns one instance. */
 class ThreadImageViewerState {

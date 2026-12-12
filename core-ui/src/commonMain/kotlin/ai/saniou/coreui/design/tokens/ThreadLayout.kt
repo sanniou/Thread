@@ -52,6 +52,12 @@ object ThreadLayout {
     /** Compact avatar of a topic row. */
     val avatarSmall: Dp = 28.dp
 
+    /**
+     * 楼中楼 row avatar: one step below the floor avatar, because the row is already indented
+     * behind the floor's accent rule and must not read as a second floor.
+     */
+    val nestedAvatar: Dp = 20.dp
+
     /** Reader byline avatar (board: 40dp under the title). */
     val avatarMedium: Dp = 40.dp
 
