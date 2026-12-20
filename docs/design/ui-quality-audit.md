@@ -98,3 +98,26 @@
 - 截图产物（`composeApp/build/reports/workspace/`）：`design-channels-three-pane.png`、
   `design-settings.png`、`design-settings-700.png`（新增，验证 <720dp 横向索引）、
   `design-tag-page.png`、`design-responsive-900/1024/1440/1920.png`。
+
+## 四、第二轮迁移审查（2026-12-21，提交 ea16b003）
+
+旧 UI 层删除（8ad52b2e）后遗留的「reducer 有流程、界面没有宿主」缺口逐项核对并落地：
+
+| # | 缺口（定位） | 修复 |
+|---|---|---|
+| 28 | 举报无理由选择器：`ThreadEvent.ReportPost` 直接产 `ThreadEffect.ReportPost`，`ThreadStore` 走 2 参 `reportPost`，服务器用第一个 flag 理由；`ReaderReportDialog` 无引用 | 新增 `ThreadReducerReport` + `ThreadReportState`（`ThreadState.report`）；`LoadReportReasons` / `SubmitReportPost` 两个 effect；失败留在面板内显示服务器原话；`ThreadReaderPane` 挂 `ReaderReportDialog` |
+| 29 | 删除确认无宿主：`RequestDeletePost` 只改 `deleteTargetPostId`，永远无法确认 | `ThreadReaderPane` 挂 `ReaderDeleteDialog`，`ConfirmDeletePost` / `DismissDelete` 接上 |
+| 30 | 关注级别 sheet 无宿主：`watchSheetOpen` 无人渲染 | `ThreadReaderPane` 挂 `ReaderWatchDialog`；`readerWatchLevelTag` 从外层 Column 挪到 `ThreadChip` 自身，点击命中 |
+| 31 | 标题菜单只有 分享/复制/跳转/举报/收藏/订阅；缺 跳到首条未读、在浏览器打开、认领/取消指派、隐藏/显示楼中楼、关注级别、标记未读 | `TitleMenu` 全部补上，每项按能力位/服务器负载门控（无 tracking 连接器的来源不出现关注级别） |
+| 32 | 阅读位置与已读从未上报：`ui/` 对 `AnchorChanged` / `MarkRead` 0 引用 | `ReaderFloors` 用 `snapshotFlow` 上报锚点楼层与可见未读（仅平流、非主题内搜索） |
+| 33 | 历史从不写入：`composeApp` 生产代码 0 调用 `addToHistory` / `updateHistoryPosition` | `DomainThreadDependencies` 在 `loadThread` 三路径记一次访问（`recordVisit`），`markRead` 顺带写续读楼层 + PO/倒序 |
+| 34 | 输入坞能力缺失：Tieba `requiresPostWarning` 时 `onSend` 停在 `warningOpen`，界面不渲染 → 回复永久发不出；附件、水印/原图/作者、投票、预览、全屏、表情面板、草稿状态、取消编辑、首键展开均未派发 | 新增 `ThreadComposerDockExtras.kt`（警告门、编辑 chip、附件 chips、选项行、投票构建、预览、全屏、表情、草稿状态）；`ComposerDock` 接线并在 `expanded` 时用 Multiline 字段、首键派发 `ExpandComposer` |
+| 35 | 旧 `feature/thread/ThreadPageSheets.kt` 仍编译（仅旧 smoke test 引用） | 删除该文件与 `ThreadReportDialogSmokeTest` |
+
+验证（干净 worktree `HEAD`）：`:composeApp:jvmTest` 2550 tests，0 fail / 0 error / 0 skipped。
+
+仍未做（承接上一轮 open）：
+- 两套 Toast 宿主（reader 仍用 `components.primitives.ThreadToastHostState`）。
+- 页面/目的地切换动画；`design-gap-audit.md` 其余 open（#9 快捷键全局 handler、#10 双标题栏、#13/#20/#21/#22/#23/#25/#26/#28）。
+- 主题内搜索、树形视图（`SetViewMode` / `TopicSearchChanged` / `OpenNestedContext`）、Boost 等事件在 `ui/` 仍 0 引用。
+- `ThreadReadingStore`（TOC/AI 摘要/编辑历史/楼中楼 sheet/实时频道）未接入 `ui/`，仅有单测。
