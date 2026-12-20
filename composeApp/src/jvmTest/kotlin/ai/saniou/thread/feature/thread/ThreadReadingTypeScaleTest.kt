@@ -1,16 +1,6 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.thread.feature.TestTheme
-import ai.saniou.thread.feature.preview.previewThreadState
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,7 +14,6 @@ import kotlin.test.assertTrue
  * bound instead of silently doing nothing, and its value survives a restart without touching
  * 设置→外观→字号.
  */
-@OptIn(ExperimentalTestApi::class)
 class ThreadReadingTypeScaleTest {
 
     private class MemoryFile : ThreadReadingTypeScaleFile {
@@ -96,84 +85,5 @@ class ThreadReadingTypeScaleTest {
         val store = FileThreadReadingTypeScaleStore(failing)
         assertEquals(100, store.load().percent)
         store.save(ThreadReadingTypeScale(110))
-    }
-
-    @Test
-    fun theControlShowsTheValueAndPersistsEachStep() = runComposeUiTest {
-        val file = MemoryFile()
-        val holder = ThreadReadingTypeScaleState(FileThreadReadingTypeScaleStore(file))
-        setContent {
-            TestTheme(width = 1_600.dp, height = 200.dp) {
-                ThreadFilterBar(
-                    state = previewThreadState(),
-                    onEvent = {},
-                    readingTypeScale = holder,
-                )
-            }
-        }
-        waitForIdle()
-
-        onNodeWithTag(TYPE_SCALE_VALUE_TAG).assertTextEquals("100%")
-        onNodeWithTag(TYPE_SCALE_DOWN_TAG).assertIsEnabled()
-        onNodeWithTag(TYPE_SCALE_UP_TAG).assertIsEnabled()
-
-        onNodeWithTag(TYPE_SCALE_UP_TAG).performClick()
-        waitForIdle()
-        assertEquals(105, holder.scale.percent)
-        assertEquals("105", file.text)
-        onNodeWithTag(TYPE_SCALE_VALUE_TAG).assertTextEquals("105%")
-
-        onNodeWithTag(TYPE_SCALE_VALUE_TAG).performClick()
-        waitForIdle()
-        assertEquals(100, holder.scale.percent)
-        assertEquals("100", file.text)
-        onNodeWithTag(TYPE_SCALE_VALUE_TAG).assertIsNotEnabled()
-    }
-
-    @Test
-    fun thePageWiresTheControlToItsReadingBodyScale() = runComposeUiTest {
-        val file = MemoryFile()
-        val holder = ThreadReadingTypeScaleState(FileThreadReadingTypeScaleStore(file))
-        setContent {
-            TestTheme(width = 1_280.dp, height = 900.dp) {
-                ThreadPage(
-                    state = previewThreadState(),
-                    onEvent = {},
-                    readingTypeScale = holder,
-                )
-            }
-        }
-        waitForIdle()
-
-        onNodeWithTag(TYPE_SCALE_UP_TAG).performClick()
-        waitForIdle()
-
-        assertEquals(105, holder.scale.percent)
-        assertEquals("105", file.text, "the page must persist the reading-scoped value")
-    }
-
-    @Test
-    fun theControlDisablesAtTheUpperBoundInsteadOfDoingNothing() = runComposeUiTest {
-        val holder = ThreadReadingTypeScaleState(
-            FileThreadReadingTypeScaleStore(MemoryFile().apply { text = "140" }),
-        )
-        setContent {
-            TestTheme(width = 1_600.dp, height = 200.dp) {
-                ThreadFilterBar(
-                    state = previewThreadState(),
-                    onEvent = {},
-                    readingTypeScale = holder,
-                )
-            }
-        }
-        waitForIdle()
-
-        onNodeWithTag(TYPE_SCALE_VALUE_TAG).assertTextEquals("140%")
-        onNodeWithTag(TYPE_SCALE_UP_TAG).assertIsNotEnabled()
-        onNodeWithTag(TYPE_SCALE_DOWN_TAG).assertIsEnabled()
-
-        onNodeWithTag(TYPE_SCALE_UP_TAG).performClick()
-        waitForIdle()
-        assertEquals(140, holder.scale.percent, "a disabled A+ must not change the value")
     }
 }

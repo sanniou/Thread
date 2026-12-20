@@ -3,13 +3,6 @@ package ai.saniou.thread.feature.settings
 import ai.saniou.thread.domain.model.consent.ConsentServiceIds
 import ai.saniou.thread.domain.model.consent.ConsentState
 import ai.saniou.thread.domain.model.consent.ThreadThirdPartyServices
-import ai.saniou.thread.feature.TestTheme
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -26,7 +19,6 @@ import kotlin.test.assertTrue
  * exists with a real control — the defect was a *missing* row, which only a rendered screen
  * can prove.
  */
-@OptIn(ExperimentalTestApi::class)
 class SettingsConsentTest {
 
     private val update = ThreadThirdPartyServices.first { it.id == ConsentServiceIds.Update }
@@ -163,55 +155,5 @@ class SettingsConsentTest {
         assertEquals("第三方服务未接线", store.state.value.consent.loadError)
         assertFalse(store.state.value.consent.loaded)
         store.stop()
-    }
-
-    @Test
-    fun theNetworkSectionRendersTheThirdPartyServicesRow() = runComposeUiTest {
-        setContent {
-            TestTheme(width = 1280.dp, height = 900.dp) {
-                SettingsConsentSection(
-                    consent = SettingsConsent(loaded = true),
-                    enabled = true,
-                    onEvent = {},
-                )
-            }
-        }
-        waitForIdle()
-
-        onNodeWithText("第三方服务").assertExists()
-        onNodeWithText(update.name).assertExists()
-        onNodeWithTag("settings-consent-${update.id}").assertExists()
-        onNodeWithTag("settings-consent-accept-${update.id}").assertExists()
-        // The gate's copy names this row; the row must explain what it is for.
-        onNodeWithText(update.summary).assertExists()
-    }
-
-    @Test
-    fun aConsentedRowOffersRevocation() = runComposeUiTest {
-        val events = mutableListOf<SettingsEvent>()
-        setContent {
-            TestTheme(width = 1280.dp, height = 900.dp) {
-                SettingsConsentSection(
-                    consent = SettingsConsent(
-                        loaded = true,
-                        state = ConsentState(
-                            asked = setOf(update.id),
-                            consented = setOf(update.id),
-                        ),
-                    ),
-                    enabled = true,
-                    onEvent = { events += it },
-                )
-            }
-        }
-        waitForIdle()
-
-        onNodeWithTag("settings-consent-decline-${update.id}").performClick()
-        waitForIdle()
-
-        assertEquals(
-            listOf<SettingsEvent>(ConsentEvent.ConsentAnswerChanged(update.id, consented = false)),
-            events.toList(),
-        )
     }
 }

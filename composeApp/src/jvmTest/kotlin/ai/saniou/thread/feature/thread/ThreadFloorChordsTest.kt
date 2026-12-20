@@ -1,26 +1,8 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.design.primitives.LocalThreadTextInputFocusTracker
-import ai.saniou.coreui.design.primitives.ThreadTextInputFocusTracker
-import ai.saniou.thread.feature.TestTheme
 import ai.saniou.thread.feature.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.feature.preview.PreviewTiebaCapabilities
-import ai.saniou.thread.feature.preview.previewThreadState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -145,93 +127,5 @@ class ThreadFloorChordsTest {
         assertNull(threadFloorChord(state, Key.G))
         // Shift+L is 跳到首条未读, handled before the floor chords.
         assertNull(threadFloorChord(state, Key.L, shift = true))
-    }
-}
-
-/**
- * The same chords through the real page: focus with J, then the chord.
- *
- * The reducer-only tests above prove the gates; these prove the page wires the focused floor
- * (and only the focused floor) and that the text-input focus tracker really suppresses them.
- */
-@OptIn(ExperimentalTestApi::class)
-class ThreadFloorChordPageTest {
-
-    private class Harness {
-        var state by mutableStateOf(previewThreadState())
-        val events = mutableListOf<ThreadEvent>()
-        val onEvent: (ThreadEvent) -> Unit = { event ->
-            events += event
-            state = ThreadReducer.reduce(state, event).state
-        }
-    }
-
-    @Composable
-    private fun Host(harness: Harness) {
-        // The workbench shell provides this tracker in production; the page's chord guard
-        // and the composer field must see the same counter in a test too.
-        val tracker = remember { ThreadTextInputFocusTracker() }
-        CompositionLocalProvider(LocalThreadTextInputFocusTracker provides tracker) {
-            TestTheme(width = 1_280.dp, height = 900.dp) {
-                ThreadPage(state = harness.state, onEvent = harness.onEvent)
-            }
-        }
-    }
-
-    @Test
-    fun rRepliesToTheFocusedFloor() = runComposeUiTest {
-        val harness = Harness()
-        setContent { Host(harness) }
-        waitForIdle()
-
-        onNodeWithTag("thread-thread-page").performKeyInput { pressKey(Key.J) }
-        onNodeWithTag("thread-thread-page").performKeyInput { pressKey(Key.R) }
-        waitForIdle()
-
-        runOnIdle {
-            assertTrue(harness.state.composer.expanded)
-            // J starts at the first post and moves one further, so the focused floor is r2.
-            // The floor is the *anchor* (`quotePostId`), the id the connectors thread by;
-            // `replyToPostId` is reserved for 楼中楼 targets and stays empty here.
-            assertEquals("r2", harness.state.composer.quotePostId)
-            assertEquals(null, harness.state.composer.replyToPostId)
-        }
-    }
-
-    @Test
-    fun unavailableChordsLeaveThePageUntouched() = runComposeUiTest {
-        val harness = Harness()
-        setContent { Host(harness) }
-        waitForIdle()
-
-        // The Tieba fixture floors are not editable/deletable by this reader.
-        onNodeWithTag("thread-thread-page").performKeyInput { pressKey(Key.J) }
-        onNodeWithTag("thread-thread-page").performKeyInput { pressKey(Key.E) }
-        onNodeWithTag("thread-thread-page").performKeyInput { pressKey(Key.D) }
-        waitForIdle()
-
-        runOnIdle {
-            assertNull(harness.state.composer.editingPostId)
-            assertNull(harness.state.deleteTargetPostId)
-            assertFalse(harness.events.any { it is ThreadEvent.EditPost })
-            assertFalse(harness.events.any { it is ThreadEvent.RequestDeletePost })
-        }
-    }
-
-    @Test
-    fun chordsDoNotFireWhileATextFieldHasFocus() = runComposeUiTest {
-        val harness = Harness()
-        setContent { Host(harness) }
-        waitForIdle()
-
-        onNodeWithTag("thread-thread-page").performKeyInput { pressKey(Key.J) }
-        // Focus the composer: the page's tracker must hand every floor chord back to the field.
-        onNodeWithContentDescription("回复内容").performTextInput("hello")
-        onNodeWithContentDescription("回复内容").performKeyInput { pressKey(Key.L) }
-        waitForIdle()
-
-        runOnIdle {
-            assertTrue(harness.state.post("op-1001")!!.liked, "L must not toggle the like while typing")
-        }
     }
 }

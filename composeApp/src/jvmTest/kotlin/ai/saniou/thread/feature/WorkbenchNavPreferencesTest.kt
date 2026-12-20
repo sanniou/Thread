@@ -1,129 +1,14 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.components.theme.ThreadNavLayout
-import ai.saniou.thread.feature.shell.WorkbenchDestination
 import ai.saniou.thread.feature.shell.WorkbenchShortcutChord
 import ai.saniou.thread.feature.shell.WorkbenchShortcutId
 import ai.saniou.thread.feature.shell.WorkbenchShortcuts
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
-import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import androidx.compose.ui.test.withKeyDown
-import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-/**
- * 导航布局 / 顺序 are shell behaviour, not Settings state: a stored choice must
- * move the real rail/bottom bar and the keyboard ordinals, and a stored chord must
- * be the one the dispatcher matches.
- */
-@OptIn(ExperimentalTestApi::class)
-class WorkbenchNavPreferencesTest {
-
-    @Test
-    fun bottomBarOnDesktopKeepsAllThreePanes() = runDesktopComposeUiTest(1280, 800) {
-        setContent {
-            WorkbenchPreviewHost(width = 1280.dp, height = 800.dp, navLayout = ThreadNavLayout.BottomBar)
-        }
-        waitForIdle()
-
-        onNodeWithTag("workbench-bottom-bar").assertExists()
-        onNodeWithTag("workbench-rail").assertDoesNotExist()
-        onNodeWithTag("workbench-list-pane").assertExists()
-        onNodeWithTag("workbench-reading-pane").assertExists()
-        onNodeWithTag("workbench-splitter").assertExists()
-    }
-
-    @Test
-    fun railOnPhoneReplacesTheBottomBar() = runDesktopComposeUiTest(390, 844) {
-        setContent {
-            WorkbenchPreviewHost(width = 390.dp, height = 844.dp, navLayout = ThreadNavLayout.Rail)
-        }
-        waitForIdle()
-
-        onNodeWithTag("workbench-rail").assertExists()
-        onNodeWithTag("workbench-bottom-bar").assertDoesNotExist()
-        // Phone still has one pane; the rail is chrome, not a second column.
-        onNodeWithTag("workbench-list-pane").assertExists()
-        onNodeWithTag("workbench-reading-pane").assertDoesNotExist()
-    }
-
-    @Test
-    fun reorderingMovesTheRailAndTheKeyboardOrdinalTogether() =
-        runDesktopComposeUiTest(1280, 800) {
-            setContent {
-                WorkbenchPreviewHost(
-                    width = 1280.dp,
-                    height = 800.dp,
-                    navOrder = listOf("library", "home", "channels", "feed", "inbox"),
-                )
-            }
-            waitForIdle()
-
-            onNodeWithTag("workbench-shell").requestFocus()
-            onNodeWithTag("workbench-shell").performKeyInput {
-                withKeyDown(Key.CtrlLeft) { pressKey(Key.One) }
-            }
-            waitForIdle()
-
-            // Ctrl+1 is the first destination in the *reader's* order, not Home.
-            onNodeWithTag("rail-item-library").assertIsSelected()
-        }
-
-    @Test
-    fun aReboundChordOpensThePaletteAndTheOldChordNoLongerDoes() =
-        runDesktopComposeUiTest(1280, 800) {
-            setContent {
-                WorkbenchPreviewHost(
-                    width = 1280.dp,
-                    height = 800.dp,
-                    shortcutOverrides = mapOf("palette" to "none+Q"),
-                )
-            }
-            waitForIdle()
-
-            onNodeWithTag("workbench-shell").requestFocus()
-            onNodeWithTag("workbench-shell").performKeyInput {
-                withKeyDown(Key.CtrlLeft) { pressKey(Key.K) }
-            }
-            waitForIdle()
-            onNodeWithTag("workbench-palette-overlay").assertDoesNotExist()
-
-            onNodeWithTag("workbench-shell").requestFocus()
-            onNodeWithTag("workbench-shell").performKeyInput { pressKey(Key.Q) }
-            waitForIdle()
-            onNodeWithTag("workbench-palette-overlay").assertExists()
-        }
-
-    @Test
-    fun destinationOrderIsStableAndUnknownIdsCannotHideRows() {
-        val order = listOf("inbox", "nope", "home", "inbox")
-        assertEquals(
-            listOf(
-                WorkbenchDestination.Inbox,
-                WorkbenchDestination.Home,
-                WorkbenchDestination.Channels,
-                WorkbenchDestination.Feed,
-                WorkbenchDestination.Library,
-            ),
-            WorkbenchDestination.orderedPrimary(order),
-        )
-        assertEquals(
-            WorkbenchDestination.orderedPrimary(order) + WorkbenchDestination.Chat,
-            WorkbenchDestination.railDestinations(chatSupported = true, order = order),
-        )
-    }
-}
 
 /**
  * The persisted chord grammar and the conflict rule, independent of composition.

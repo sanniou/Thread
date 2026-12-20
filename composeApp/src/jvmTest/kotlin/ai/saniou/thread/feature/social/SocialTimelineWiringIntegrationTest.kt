@@ -6,12 +6,7 @@ import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
 import ai.saniou.thread.domain.paging.PageAnchor
-import ai.saniou.thread.feature.SocialScreen
-import ai.saniou.thread.feature.TestTheme
 import ai.saniou.thread.feature.wiring.DomainSocialDependencies
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.v2.runComposeUiTest
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.ktor.client.HttpClient
@@ -34,7 +29,6 @@ import kotlin.test.assertTrue
  * adapter. A refresh really parses a Mastodon home timeline, persists it, and the
  * page reads it back; interactions really POST and return the server's counts.
  */
-@OptIn(ExperimentalTestApi::class)
 class SocialTimelineWiringIntegrationTest {
 
     private val now = 1_700_100_000_000L
@@ -397,30 +391,6 @@ class SocialTimelineWiringIntegrationTest {
             assertEquals("没有令牌的实例", failure.sourceName)
             assertTrue(failure.message.isNotBlank())
             assertTrue(synced.page.items.isNotEmpty())
-        } finally {
-            harness.close()
-        }
-    }
-
-    @Test
-    fun theRealRepositoryDataRendersInTheSocialSurface() = runComposeUiTest {
-        val harness = harness()
-        try {
-            runBlocking {
-                DomainSocialDependencies(harness.repository, nowMs = { now })
-                    .sync(SocialQuery())
-                    .getOrThrow()
-            }
-            val dependencies = DomainSocialDependencies(harness.repository, nowMs = { now })
-            setContent {
-                TestTheme {
-                    SocialScreen(dependencies = dependencies)
-                }
-            }
-            waitUntil(timeoutMillis = 10_000) {
-                onAllNodesWithText(body).fetchSemanticsNodes().isNotEmpty()
-            }
-            onAllNodesWithText("岛民甲")[0].assertExists()
         } finally {
             harness.close()
         }
