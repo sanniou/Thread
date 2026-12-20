@@ -375,6 +375,9 @@ fun ThreadWorkspace(
                     sources = settingsSources,
                     openUri = settingsUriHandler::openUri,
                 ),
+            settingsStore = settingsDependencies.settingsStore,
+            settingsPort = settingsDependencies.settingsPort,
+            experimentalStore = settingsDependencies.experimentalStore,
         )
     }
     val chatDependencies = remember(chatConnectors) {

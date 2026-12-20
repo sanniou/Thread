@@ -3,8 +3,10 @@ package ai.saniou.thread.ui.pages.settings
 import ai.saniou.coreui.design.primitives.ThreadButton
 import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadChip
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadHairline
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
@@ -12,16 +14,29 @@ import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.coreui.platform.LocalCustomFontPort
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.connectivity.ConnectivityState
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.InterfaceFont
 import ai.saniou.thread.domain.model.settings.MotionMode
+import ai.saniou.thread.domain.model.settings.NavigationLayout
+import ai.saniou.thread.domain.model.settings.NestedTreeDefault
+import ai.saniou.thread.domain.model.settings.PostEmojiSize
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.NotificationPreferencesRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.feature.settings.LocalWindowTranslucency
+import ai.saniou.thread.feature.settings.SettingsAppearanceMapper
+import ai.saniou.thread.feature.settings.SettingsDependencies
+import ai.saniou.thread.feature.settings.SettingsEvent
+import ai.saniou.thread.feature.settings.SettingsExperimental
+import ai.saniou.thread.feature.settings.SettingsFeedback
+import ai.saniou.thread.feature.settings.SettingsExperimentalStore
+import ai.saniou.thread.feature.settings.SettingsState
+import ai.saniou.thread.feature.settings.SettingsStore
 import ai.saniou.thread.ui.pages.profile.ThreadModerationSupport
 import ai.saniou.coreui.design.primitives.threadHovered
 import androidx.compose.animation.animateColorAsState
@@ -67,11 +82,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** What the settings page needs; one repository, because appearance is one document. */
@@ -110,12 +128,26 @@ class ThreadSettingsDependencies(
     val currentVersion: String = "",
     /** Opens the real release-check sheet; null hides the 检查更新 action. */
     val onOpenUpdate: (() -> Unit)? = null,
+    /**
+     * Mounted Settings logic layer. Null keeps the page on the appearance-only layout
+     * (existing tests/previews); a non-null store makes the migrated sections visible
+     * and routes every control through the real reducer.
+     */
+    val settingsStore: SettingsStore? = null,
+    /** The port behind [settingsStore]; used by the experimental store and diagnostics. */
+    val settingsPort: SettingsDependencies? = null,
+    val experimentalStore: SettingsExperimentalStore? = null,
 )
 
 private enum class SettingsSection(val label: String, val icon: ThreadIconName) {
     General("通用", ThreadIconName.Settings),
     Appearance("外观", ThreadIconName.Preview),
     Reading("阅读", ThreadIconName.Library),
+    Blocks("屏蔽", ThreadIconName.Bookmark),
+    Storage("存储", ThreadIconName.Download),
+    Backup("备份", ThreadIconName.Clock),
+    Network("网络", ThreadIconName.Refresh),
+    Navigation("导航", ThreadIconName.Channels),
     Downloads("离线媒体", ThreadIconName.Download),
     Offline("离线模式", ThreadIconName.Info),
     Notifications("通知", ThreadIconName.Notification),
@@ -125,6 +157,15 @@ private enum class SettingsSection(val label: String, val icon: ThreadIconName) 
     Extensions("扩展", ThreadIconName.Channels),
     About("关于", ThreadIconName.Info),
 }
+
+/** Sections that only exist when the Settings logic layer is mounted. */
+private val MIGRATED_SECTIONS = setOf(
+    SettingsSection.Blocks,
+    SettingsSection.Storage,
+    SettingsSection.Backup,
+    SettingsSection.Network,
+    SettingsSection.Navigation,
+)
 
 /**
  * 设置：左侧分节导航 + 右侧面板，和看板一致。
@@ -157,14 +198,26 @@ fun ThreadSettingsPage(
     // churned the section list (and the nav's identity) on each one.
     val sourceIdsKey = dependencies.sources?.map { it.id }?.sorted()?.joinToString("|")
     val hasDownloads = dependencies.mediaDownloads != null
-    val visibleSections = remember(moderation, sourceIdsKey, hasDownloads) {
+    val hasLogicLayer = dependencies.settingsStore != null
+    val visibleSections = remember(moderation, sourceIdsKey, hasDownloads, hasLogicLayer) {
         SettingsSection.entries.filter { entry ->
+            val migrated = entry in MIGRATED_SECTIONS
             (entry != SettingsSection.Moderation || moderation != null) &&
                 (entry != SettingsSection.Extensions || sourceIdsKey != null) &&
-                (entry != SettingsSection.Downloads || hasDownloads)
+                (entry != SettingsSection.Downloads || hasDownloads) &&
+                (!migrated || hasLogicLayer)
         }
     }
     val activeSection = section.takeIf { it in visibleSections } ?: SettingsSection.Appearance
+
+    val emptySettings = remember { MutableStateFlow(SettingsState()) }
+    val settingsState by (dependencies.settingsStore?.state ?: emptySettings).collectAsState()
+    val emptyExperimental = remember { MutableStateFlow(SettingsExperimental()) }
+    val experimentalState by (dependencies.experimentalStore?.state ?: emptyExperimental)
+        .collectAsState()
+    val uriHandler = LocalUriHandler.current
+    var showLicenses by remember { mutableStateOf(false) }
+    var showDiagnostics by remember { mutableStateOf(false) }
 
     fun save(next: AppearancePreferences) {
         scope.launch { dependencies.appearanceRepository.save(next) }
@@ -175,7 +228,8 @@ fun ThreadSettingsPage(
     val scrollState = rememberScrollState()
     LaunchedEffect(activeSection) { scrollState.scrollTo(0) }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // The 232dp rail leaves almost nothing for the panel in a narrow window; below the
         // contract's two-pane breakpoint the index becomes a horizontal tab strip.
         val compact = maxWidth < 720.dp
@@ -204,6 +258,18 @@ fun ThreadSettingsPage(
                     stored = stored,
                     save = ::save,
                     dependencies = dependencies,
+                    settingsState = settingsState,
+                    experimentalState = experimentalState,
+                    onSettingsEvent = dependencies.settingsStore?.let { store -> store::dispatch },
+                    onOpenUri = { url ->
+                        runCatching { uriHandler.openUri(url) }.onFailure { error ->
+                            dependencies.settingsStore?.dispatch(
+                                SettingsEvent.ExternalOpenFailed(error.message),
+                            )
+                        }
+                    },
+                    onOpenLicenses = { showLicenses = true },
+                    onOpenDiagnostics = { showDiagnostics = true },
                     connectivityState = connectivityState,
                     onRetryConnectivity = onRetryConnectivity,
                     moderation = moderation,
@@ -240,6 +306,18 @@ fun ThreadSettingsPage(
                     stored = stored,
                     save = ::save,
                     dependencies = dependencies,
+                    settingsState = settingsState,
+                    experimentalState = experimentalState,
+                    onSettingsEvent = dependencies.settingsStore?.let { store -> store::dispatch },
+                    onOpenUri = { url ->
+                        runCatching { uriHandler.openUri(url) }.onFailure { error ->
+                            dependencies.settingsStore?.dispatch(
+                                SettingsEvent.ExternalOpenFailed(error.message),
+                            )
+                        }
+                    },
+                    onOpenLicenses = { showLicenses = true },
+                    onOpenDiagnostics = { showDiagnostics = true },
                     connectivityState = connectivityState,
                     onRetryConnectivity = onRetryConnectivity,
                     moderation = moderation,
@@ -248,6 +326,43 @@ fun ThreadSettingsPage(
                 )
             }
         }
+    }
+    if (dependencies.settingsStore != null) {
+        SettingsMaintenanceDialogs(
+            state = settingsState,
+            onEvent = dependencies.settingsStore::dispatch,
+        )
+    }
+    if (showLicenses) {
+        SettingsLicensesSheet(
+            onOpen = { url ->
+                runCatching { uriHandler.openUri(url) }.onFailure { error ->
+                    dependencies.settingsStore?.dispatch(
+                        SettingsEvent.ExternalOpenFailed(error.message),
+                    )
+                }
+            },
+            onDismiss = { showLicenses = false },
+        )
+    }
+    if (showDiagnostics) {
+        val about = ai.saniou.thread.feature.settings.SettingsAbout(
+            version = dependencies.currentVersion.ifBlank {
+                ai.saniou.thread.feature.settings.SettingsAbout.Default.version
+            },
+        )
+        val lines = diagnosticsLines(settingsState, about)
+        SettingsDiagnosticsSheet(
+            lines = lines,
+            canCopyText = dependencies.settingsPort?.canCopyText == true,
+            onCopy = {
+                dependencies.settingsStore?.dispatch(
+                    SettingsEvent.CopyTextRequested(diagnosticsText(lines)),
+                )
+            },
+            onDismiss = { showDiagnostics = false },
+        )
+    }
     }
 }
 
@@ -261,6 +376,12 @@ private fun SettingsPanelContent(
     stored: AppearancePreferences,
     save: (AppearancePreferences) -> Unit,
     dependencies: ThreadSettingsDependencies,
+    settingsState: SettingsState,
+    experimentalState: SettingsExperimental,
+    onSettingsEvent: ((SettingsEvent) -> Unit)?,
+    onOpenUri: (String) -> Unit,
+    onOpenLicenses: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     connectivityState: ConnectivityState?,
     onRetryConnectivity: () -> Unit,
     moderation: ThreadModerationSupport?,
@@ -281,9 +402,41 @@ private fun SettingsPanelContent(
             verticalArrangement = Arrangement.spacedBy(spacing.s20),
         ) {
             when (activeSection) {
-                SettingsSection.Appearance -> AppearancePanel(stored, save)
+                SettingsSection.Appearance -> AppearancePanel(
+                    prefs = stored,
+                    save = save,
+                    settingsState = if (dependencies.settingsStore != null) settingsState else null,
+                    onSettingsEvent = onSettingsEvent,
+                )
                 SettingsSection.General -> GeneralPanel(stored, save)
                 SettingsSection.Reading -> ReadingPanel(stored, save)
+                SettingsSection.Blocks -> SettingsBlockPanel(
+                    block = settingsState.block,
+                    enabled = settingsState.controlsEnabled,
+                    onEvent = onSettingsEvent ?: {},
+                )
+                SettingsSection.Storage -> SettingsStoragePanel(
+                    storage = settingsState.storage,
+                    onEvent = onSettingsEvent ?: {},
+                )
+                SettingsSection.Backup -> SettingsBackupPanel(
+                    backup = settingsState.backup,
+                    onEvent = onSettingsEvent ?: {},
+                )
+                SettingsSection.Network -> SettingsNetworkPanel(
+                    network = settingsState.network,
+                    cdn = settingsState.cdn,
+                    diagnostics = settingsState.diagnostics,
+                    consent = settingsState.consent,
+                    sources = settingsState.sources,
+                    canCopyText = dependencies.settingsPort?.canCopyText == true,
+                    onEvent = onSettingsEvent ?: {},
+                )
+                SettingsSection.Navigation -> SettingsNavigationPanel(
+                    stored = stored,
+                    onEvent = onSettingsEvent,
+                    repository = dependencies.appearanceRepository,
+                )
                 SettingsSection.Downloads -> dependencies.mediaDownloads?.let { queue ->
                     DownloadsPanel(queue)
                 } ?: EmptyHint("当前宿主没有接入下载队列")
@@ -308,9 +461,16 @@ private fun SettingsPanelContent(
                     ModerationPanel(support = support)
                 }
                 SettingsSection.Extensions -> ExtensionsPanel(dependencies.sources.orEmpty())
-                SettingsSection.About -> AboutPanel(
+                SettingsSection.About -> ThreadAboutPanel(
                     currentVersion = dependencies.currentVersion,
                     onCheckUpdate = dependencies.onOpenUpdate,
+                    onOpenUri = { url ->
+                        onOpenUri(url)
+                    },
+                    onOpenLicenses = onOpenLicenses,
+                    onOpenDiagnostics = onOpenDiagnostics,
+                    experimentalStore = dependencies.experimentalStore,
+                    experimental = experimentalState,
                 )
             }
         }
@@ -397,6 +557,8 @@ internal fun SectionLabel(text: String) {
 private fun AppearancePanel(
     prefs: AppearancePreferences,
     save: (AppearancePreferences) -> Unit,
+    settingsState: SettingsState?,
+    onSettingsEvent: ((SettingsEvent) -> Unit)?,
 ) {
     val spacing = ThreadTheme.spacing
     val colors = ThreadTheme.colors
@@ -449,6 +611,20 @@ private fun AppearancePanel(
             selected = prefs.themeMode == ThemeMode.AMOLED,
         ) {
             save(prefs.copy(themeMode = ThemeMode.AMOLED))
+        }
+    }
+
+    SectionLabel("强调色")
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+        verticalArrangement = Arrangement.spacedBy(spacing.s4),
+    ) {
+        AccentScheme.entries.forEach { accent ->
+            ThreadChip(
+                label = accentSchemeLabel(accent),
+                selected = prefs.accent == accent,
+                onClick = { save(prefs.copy(accent = accent)) },
+            )
         }
     }
 
@@ -555,10 +731,10 @@ private fun AppearancePanel(
 
     SectionLabel("动态效果")
     ToggleRow(
-        title = "开启动态效果",
-        description = "关闭后页面切换与悬停反馈立即完成",
-        checked = prefs.motionMode == MotionMode.SYSTEM,
-        onCheckedChange = { on -> save(prefs.copy(motionMode = if (on) MotionMode.SYSTEM else MotionMode.REDUCED)) },
+        title = "减少动效",
+        description = "开启后页面切换与悬停反馈立即完成",
+        checked = prefs.motionMode == MotionMode.REDUCED,
+        onCheckedChange = { on -> save(prefs.copy(motionMode = if (on) MotionMode.REDUCED else MotionMode.SYSTEM)) },
     )
     ToggleRow(
         title = "自动加载更多",
@@ -566,6 +742,131 @@ private fun AppearancePanel(
         checked = prefs.nestedTreeAutoLoad,
         onCheckedChange = { on -> save(prefs.copy(nestedTreeAutoLoad = on)) },
     )
+    ToggleRow(
+        title = "视频",
+        description = "关闭后正文与信息流不自动播放视频",
+        checked = prefs.showPostVideo,
+        onCheckedChange = { on -> save(prefs.copy(showPostVideo = on)) },
+    )
+    ToggleRow(
+        title = "链接预览",
+        description = "关闭后帖子里的外部链接只显示文本",
+        checked = prefs.showLinkPreviews,
+        onCheckedChange = { on -> save(prefs.copy(showLinkPreviews = on)) },
+    )
+    ToggleRow(
+        title = "树形话题默认展开",
+        description = "打开楼中楼时默认展开第一层回复",
+        checked = prefs.nestedTreeDefault == NestedTreeDefault.EXPANDED,
+        onCheckedChange = { on ->
+            save(
+                prefs.copy(
+                    nestedTreeDefault = if (on) NestedTreeDefault.EXPANDED else NestedTreeDefault.COLLAPSED,
+                ),
+            )
+        },
+    )
+
+    SectionLabel("表情大小")
+    ValuedTabs(
+        items = listOf(
+            "小" to PostEmojiSize.SMALL,
+            "标准" to PostEmojiSize.NORMAL,
+            "大" to PostEmojiSize.LARGE,
+        ),
+        selected = prefs.postEmojiSize,
+        onSelect = { save(prefs.copy(postEmojiSize = it)) },
+    )
+
+    val translucency = LocalWindowTranslucency.current
+    if (translucency != null) {
+        SectionLabel("窗口不透明度")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+        ) {
+            BasicText(
+                "${prefs.windowOpacityPercent}%",
+                style = typography.tabular(typography.body).copy(color = colors.ink),
+            )
+            ThreadButton(
+                text = "−",
+                onClick = {
+                    if (onSettingsEvent != null) {
+                        onSettingsEvent(SettingsEvent.WindowOpacityStep(-1))
+                    } else {
+                        save(
+                            prefs.copy(
+                                windowOpacityPercent = SettingsAppearanceMapper.stepWindowOpacityPercent(
+                                    prefs.windowOpacityPercent,
+                                    -1,
+                                ),
+                            ),
+                        )
+                    }
+                },
+                variant = ThreadButtonVariant.Ghost,
+                size = ThreadButtonSize.Small,
+                enabled = prefs.windowOpacityPercent > 70,
+                contentDescription = "降低窗口不透明度",
+            )
+            ThreadButton(
+                text = "+",
+                onClick = {
+                    if (onSettingsEvent != null) {
+                        onSettingsEvent(SettingsEvent.WindowOpacityStep(1))
+                    } else {
+                        save(
+                            prefs.copy(
+                                windowOpacityPercent = SettingsAppearanceMapper.stepWindowOpacityPercent(
+                                    prefs.windowOpacityPercent,
+                                    1,
+                                ),
+                            ),
+                        )
+                    }
+                },
+                variant = ThreadButtonVariant.Ghost,
+                size = ThreadButtonSize.Small,
+                enabled = prefs.windowOpacityPercent < 100,
+                contentDescription = "提高窗口不透明度",
+            )
+        }
+        BasicText(
+            "窗口透明度由平台窗口应用；平台拒绝时内容层按同一比例向背景混合。",
+            style = typography.meta.copy(color = colors.inkMuted),
+        )
+    }
+
+    if (settingsState != null && onSettingsEvent != null) {
+        SectionLabel("恢复")
+        SettingsActionRow(
+            title = "恢复默认配置",
+            summary = "恢复外观、阅读与网络传输设置；账号、来源、收藏、历史、草稿、屏蔽规则与 WebDAV 凭据都保留。",
+        ) {
+            ThreadButton(
+                text = "恢复默认",
+                onClick = { onSettingsEvent(SettingsEvent.RequestReset) },
+                variant = ThreadButtonVariant.Danger,
+                size = ThreadButtonSize.Small,
+                enabled = !settingsState.saving,
+                modifier = Modifier.testTag("settings-reset-open"),
+            )
+        }
+    }
+    if (settingsState?.feedback != null) {
+        SettingsInlineBanner(
+            message = when (val feedback = settingsState.feedback) {
+                SettingsFeedback.Saved -> "设置已保存"
+                SettingsFeedback.Reset -> "已恢复默认配置"
+                is SettingsFeedback.Failed -> feedback.message
+            },
+            isError = settingsState.feedback.isError,
+            onDismiss = { onSettingsEvent?.invoke(SettingsEvent.DismissFeedback) },
+            modifier = Modifier.testTag("settings-appearance-feedback"),
+        )
+    }
 }
 
 @Composable
@@ -606,6 +907,15 @@ private fun ReadingPanel(prefs: AppearancePreferences, save: (AppearancePreferen
         checked = prefs.panguSpacing,
         onCheckedChange = { on -> save(prefs.copy(panguSpacing = on)) },
     )
+}
+
+private fun accentSchemeLabel(accent: AccentScheme): String = when (accent) {
+    AccentScheme.INDIGO -> "青金"
+    AccentScheme.TEAL -> "青"
+    AccentScheme.GREEN -> "绿"
+    AccentScheme.AMBER -> "琥珀"
+    AccentScheme.ROSE -> "玫红"
+    AccentScheme.VIOLET -> "紫"
 }
 
 @Composable

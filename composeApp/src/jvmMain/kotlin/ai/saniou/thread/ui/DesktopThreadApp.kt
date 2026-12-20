@@ -26,6 +26,8 @@ import ai.saniou.thread.feature.desktop.AwtResizeTarget
 import ai.saniou.thread.feature.desktop.DesktopWindowGeometry
 import ai.saniou.thread.feature.desktop.DesktopWindowResizer
 import ai.saniou.thread.feature.desktop.DesktopWindowStateStore
+import ai.saniou.thread.feature.desktop.DesktopWindowTranslucency
+import ai.saniou.thread.feature.settings.LocalWindowTranslucency
 import ai.saniou.thread.feature.desktop.desktopScreenAreaPixels
 import ai.saniou.thread.feature.desktop.desktopScreenAreas
 import ai.saniou.thread.feature.desktop.desktopWindowDensity
@@ -201,11 +203,17 @@ fun runThreadAppWindow(args: Array<String>) = application {
         }
 
         val crashHolder = remember { CrashStateHolder() }
+        val translucency = remember { DesktopWindowTranslucency() }
+        DisposableEffect(window, translucency) {
+            translucency.attach(window)
+            onDispose { translucency.detach() }
+        }
         DesktopCrashHandler(holder = crashHolder) {
         Box(modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(
                 LocalSystemNotificationService provides systemNotifications,
                 LocalAppEntryController provides entryController,
+                LocalWindowTranslucency provides translucency,
             ) {
                 ThreadApp(
                     di = di,
@@ -248,6 +256,14 @@ fun runThreadAppWindow(args: Array<String>) = application {
                 undecorated = true,
             ) {
                 val crashHolder = remember { CrashStateHolder() }
+                val translucency = remember { DesktopWindowTranslucency() }
+                DisposableEffect(window, translucency) {
+                    translucency.attach(window)
+                    onDispose { translucency.detach() }
+                }
+                CompositionLocalProvider(
+                    LocalWindowTranslucency provides translucency,
+                ) {
                 DesktopCrashHandler(holder = crashHolder) {
                 ThreadApp(
                     di = di,
@@ -268,6 +284,7 @@ fun runThreadAppWindow(args: Array<String>) = application {
                     // not a second set of background loops.
                     shellBootstrap = shellBootstrap,
                 )
+                }
                 }
             }
         }

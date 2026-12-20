@@ -18,6 +18,8 @@ import ai.saniou.thread.data.connectivity.DefaultConnectivityRepository
 import ai.saniou.thread.domain.model.connectivity.ConnectivityProbe
 import ai.saniou.thread.domain.repository.ConnectivityRepository
 import ai.saniou.thread.feature.settings.SettingsAppearanceMapper
+import ai.saniou.thread.feature.settings.SettingsExperimentalStore
+import ai.saniou.thread.feature.settings.SettingsStore
 import ai.saniou.thread.feature.settings.nextThemeMode
 import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
 import ai.saniou.thread.ui.pages.chat.SourceChatConnector
@@ -49,7 +51,11 @@ import ai.saniou.thread.app.ShellBootstrapCoordinator
 import ai.saniou.thread.feature.wiring.DomainChannelDependencies
 import ai.saniou.thread.feature.wiring.DomainContentBlockFilter
 import ai.saniou.thread.feature.wiring.DomainAuthOnboardingDependencies
+import ai.saniou.thread.feature.wiring.DomainCdnSettings
 import ai.saniou.thread.feature.wiring.DomainFeedDependencies
+import ai.saniou.thread.feature.wiring.DomainNetworkDiagnostics
+import ai.saniou.thread.feature.wiring.DomainNetworkSettings
+import ai.saniou.thread.feature.wiring.DomainSettingsDependencies
 import ai.saniou.thread.feature.wiring.DomainThreadDependencies
 import ai.saniou.thread.feature.wiring.PostBookmarkWriter
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -163,6 +169,56 @@ fun ThreadApp(
     // workspace and the reader dock must write the same records, so they share one instance.
     val postDraftRepository = remember(di) {
         runCatching { di.direct.instance<PostDraftRepository>() }.getOrNull()
+    }
+    // The settings logic layer: one production port, one appearance/network store and
+    // one experimental store for the whole app. The stores observe the repositories the
+    // shell already reads, so a change made here is the same document the theme paints.
+    val settingsScope = rememberCoroutineScope()
+    val settingsPort = remember(repositories, clipboard, postDraftRepository) {
+        DomainSettingsDependencies(
+            appearanceRepository = repositories.appearanceRepository,
+            sourceRepository = repositories.sourceRepository,
+            networkSettings = repositories.networkPolicy?.let { policy ->
+                DomainNetworkSettings(
+                    settingsRepository = repositories.settingsRepository,
+                    engineHealth = policy.dohHealth(),
+                )
+            },
+            cdnSettings = repositories.cdnManager?.let { manager ->
+                DomainCdnSettings(
+                    settingsRepository = repositories.settingsRepository,
+                    cdnManager = manager,
+                    policyProvider = repositories.cdnPolicy,
+                )
+            },
+            networkDiagnostics = DomainNetworkDiagnostics(
+                policyStore = repositories.networkPolicy,
+                operationsRepository = repositories.operationsRepository,
+                productActionExecutor = repositories.productActionExecutor,
+            ),
+            syncRepository = repositories.syncRepository,
+            historyRepository = repositories.historyRepository,
+            draftRepository = postDraftRepository,
+            onCopyText = { text -> clipboard.copyText(text) },
+            contentBlockRepository = repositories.contentBlockRepository,
+            contentBlockPreferencesRepository = repositories.contentBlockPreferencesRepository,
+            settingsRepository = repositories.settingsRepository,
+            consentRepository = repositories.consentRepository,
+        )
+    }
+    val settingsStore = remember(settingsPort, settingsScope) {
+        SettingsStore(settingsPort, settingsScope)
+    }
+    val experimentalStore = remember(settingsPort, settingsScope) {
+        SettingsExperimentalStore(settingsPort, settingsScope)
+    }
+    DisposableEffect(settingsStore) {
+        settingsStore.start()
+        onDispose { settingsStore.stop() }
+    }
+    DisposableEffect(experimentalStore) {
+        experimentalStore.start()
+        onDispose { experimentalStore.stop() }
     }
     // Chat exists only where a source registers a connector; the list is discovered
     // from the same registry the forum pages use, never from a hard-coded capability.
@@ -373,6 +429,11 @@ fun ThreadApp(
         LocalImageCompressor provides imageCompressor,
         LocalVoiceRecorder provides voiceRecorder,
     ) {
+        WindowOpacityHost(
+            opacity = SettingsAppearanceMapper.windowOpacity(
+                preferences?.windowOpacityPercent ?: 100,
+            ),
+        ) {
         ThreadImageCdnProvider(repositories.settingsRepository) {
         ThreadWorkspace(
             channelDependencies = channelDependencies,
@@ -385,6 +446,9 @@ fun ThreadApp(
                 mediaDownloads = mediaDownloads,
                 notificationPreferencesRepository = repositories.notificationPreferencesRepository,
                 currentVersion = ai.saniou.thread.feature.settings.ThreadBuildInfo.VERSION,
+                settingsStore = settingsStore,
+                settingsPort = settingsPort,
+                experimentalStore = experimentalStore,
             ),
             loginDependencies = ThreadLoginDependencies(
                 loginRepository = repositories.loginRepository,
@@ -449,6 +513,7 @@ fun ThreadApp(
                 )
             },
         )
+        }
         }
     }
 }
