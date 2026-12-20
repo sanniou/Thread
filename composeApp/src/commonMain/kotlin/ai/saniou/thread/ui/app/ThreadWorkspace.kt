@@ -59,6 +59,7 @@ import ai.saniou.thread.ui.pages.inbox.ThreadInboxDependencies
 import ai.saniou.thread.ui.pages.inbox.ThreadInboxPage
 import ai.saniou.thread.ui.pages.library.ThreadLibraryPage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
+import ai.saniou.thread.ui.pages.settings.ThreadUpdateSheetHost
 import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
 import ai.saniou.thread.ui.pages.profile.ThreadProfileDependencies
 import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
@@ -698,7 +699,7 @@ fun ThreadWorkspace(
             AuthOnboardingSheet(state = state, onEvent = onboardingStore::dispatch)
         }
         updateDependencies?.let { deps ->
-            ai.saniou.thread.feature.update.UpdateSheetHost(
+            ThreadUpdateSheetHost(
                 dependencies = deps,
                 currentVersion = settingsDependencies.currentVersion,
                 open = updateSheetOpen,
