@@ -87,6 +87,8 @@ internal fun PostFloor(
     supportsPollVoting: Boolean = true,
     /** The source has a report path; a nested row only shows 举报 when true. */
     supportsReport: Boolean = false,
+    /** The source can quote a floor and the reader can compose; gates 引用 in the menu. */
+    canQuote: Boolean = false,
     /** The source's 楼中楼 endpoint accepts its own like (`opAgree obj_type=2`). */
     supportsNestedActions: Boolean = false,
     nested: List<ThreadNestedReply> = emptyList(),
@@ -225,7 +227,12 @@ internal fun PostFloor(
                         onClick = { onEvent(ThreadEvent.ToggleLike(post.id)) },
                     )
                 }
-                FloorMenu(post = post, identityLabel = identityLabel, onEvent = onEvent)
+                FloorMenu(
+                    post = post,
+                    identityLabel = identityLabel,
+                    canQuote = canQuote,
+                    onEvent = onEvent,
+                )
             }
             when {
                 post.isDeleted -> BasicText(
@@ -357,7 +364,7 @@ private fun FloorAction(
 }
 
 /**
- * 楼层 ⋯ 菜单：复制链接 / 举报 / 屏蔽作者 / 编辑 / 删除，按服务端声明的权限显示。
+ * 楼层 ⋯ 菜单：引用 / 复制链接 / 举报 / 屏蔽作者 / 编辑 / 删除，按服务端声明的权限显示。
  *
  * Anchored `Popup`, not a Material dropdown: the menu is a `ThreadSurface` so it follows
  * the same radius/hairline/ink tokens as the rest of the reader.
@@ -366,6 +373,7 @@ private fun FloorAction(
 private fun FloorMenu(
     post: ThreadPost,
     identityLabel: String?,
+    canQuote: Boolean,
     onEvent: (ThreadEvent) -> Unit,
 ) {
     val colors = ThreadTheme.colors
@@ -395,6 +403,12 @@ private fun FloorMenu(
                     level = ai.saniou.coreui.design.tokens.ThreadSurfaceLevel.Raised,
                     contentPadding = spacing.s6,
                 ) {
+                    if (canQuote && !post.isDeleted) {
+                        FloorMenuRow("引用") {
+                            open = false
+                            onEvent(ThreadEvent.Quote(post.id))
+                        }
+                    }
                     FloorMenuRow("复制链接") {
                         open = false
                         onEvent(ThreadEvent.CopyPostLink(post.id))

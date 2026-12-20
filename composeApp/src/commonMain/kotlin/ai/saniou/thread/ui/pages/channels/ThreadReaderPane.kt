@@ -347,6 +347,7 @@ internal fun ReaderFloors(
                     showsAuthorAvatar = state.dialect.supportsAuthorAvatars,
                     supportsPollVoting = state.dialect.supportsPollVoting,
                     supportsReport = state.dialect.supportsReport,
+                    canQuote = state.canCompose && state.dialect.supportsQuote,
                     supportsNestedActions = state.dialect.supportsNestedActions,
                     nested = state.visibleNested(post),
                     nestedTotal = state.nestedTotal(post),

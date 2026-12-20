@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.inbox
 
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.coreui.design.primitives.ThreadToastSink
 import ai.saniou.thread.data.paging.StalePageToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,7 +31,7 @@ class InboxStore(
      * with no explanation, so the store routes it here. A null host (tests, previews) stays
      * a no-op instead of crashing.
      */
-    private val toastHost: ThreadToastHostState? = null,
+    private val toastHost: ThreadToastSink? = null,
 ) {
     private val mutableState = MutableStateFlow(initialState)
     val state: StateFlow<InboxState> = mutableState.asStateFlow()
