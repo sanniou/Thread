@@ -1,5 +1,7 @@
 package ai.saniou.thread.ui.pages.settings
 
+import ai.saniou.coreui.design.primitives.ThreadIcon
+import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
@@ -184,7 +186,7 @@ internal fun ReadingWidthSlider(
         horizontalArrangement = Arrangement.spacedBy(spacing.s4),
     ) {
         StepButton(
-            glyph = "‹",
+            icon = ThreadIconName.ChevronLeft,
             description = "减小阅读宽度",
             enabled = clamped > min,
             onClick = {
@@ -269,7 +271,7 @@ internal fun ReadingWidthSlider(
             )
         }
         StepButton(
-            glyph = "›",
+            icon = ThreadIconName.ChevronRight,
             description = "增大阅读宽度",
             enabled = clamped < max,
             onClick = {
@@ -292,7 +294,7 @@ internal fun ReadingWidthSlider(
 /** 44dp arrow control beside the width slider; disabled at the range ends. */
 @Composable
 private fun StepButton(
-    glyph: String,
+    icon: ThreadIconName,
     description: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -325,11 +327,10 @@ private fun StepButton(
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            glyph,
-            style = typography.body.copy(
-                color = if (enabled) colors.inkSecondary else colors.inkDisabled,
-            ),
+        ThreadIcon(
+            name = icon,
+            size = ThreadLayout.iconSmall,
+            tint = if (enabled) colors.inkSecondary else colors.inkDisabled,
         )
     }
 }

@@ -85,6 +85,8 @@ class ThreadSearchDependencies(
     /** Leaves the search surface; null clears the query in place instead. */
     val onCancel: (() -> Unit)? = null,
     val searchHistory: SearchHistoryRepository? = null,
+    /** Boards offered in the empty-state 相关版块 block; empty omits the block. */
+    val relatedChannels: List<Channel> = emptyList(),
 )
 
 internal enum class SearchTab(
@@ -303,6 +305,8 @@ fun ThreadSearchPage(
                             query = term
                             scope.launch { performSearch(term, tab) }
                         },
+                        relatedChannels = dependencies.relatedChannels,
+                        onOpenChannel = dependencies.onOpenChannel,
                     )
                 }
             }

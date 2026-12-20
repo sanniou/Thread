@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.coreui.design.primitives.ThreadToastSink
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.feature.compose.ComposerPhraseLibrary
 import ai.saniou.thread.domain.paging.JumpTarget
@@ -24,7 +24,7 @@ class ThreadStore(
     private val dependencies: ThreadDependencies,
     private val scope: CoroutineScope,
     initialState: ThreadState = ThreadState(),
-    private val toastHost: ThreadToastHostState? = null,
+    private val toastHost: ai.saniou.coreui.design.primitives.ThreadToastSink? = null,
 ) {
     private val mutableState = MutableStateFlow(initialState)
     val state: StateFlow<ThreadState> = mutableState.asStateFlow()

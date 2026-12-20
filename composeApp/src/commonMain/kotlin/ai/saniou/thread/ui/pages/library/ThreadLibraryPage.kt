@@ -19,6 +19,9 @@ import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.domain.repository.SubscriptionRepository
+import ai.saniou.thread.feature.library.LibraryDependencies
+import ai.saniou.thread.feature.library.LibraryItem
+import ai.saniou.thread.feature.library.LibraryQuery
 import ai.saniou.thread.feature.wiring.sourceIdOrEmpty
 import ai.saniou.thread.domain.model.forum.Topic
 import androidx.compose.foundation.background
@@ -100,6 +103,14 @@ class ThreadLibraryDependencies(
     val subscriptionRepository: SubscriptionRepository? = null,
     /** Opens one subscription row's topic in the reader; null keeps rows inert. */
     val onOpenSubscription: ((Topic) -> Unit)? = null,
+    /**
+     * Real saved bookmarks (收藏), keyset-paged by the same repository the old Library
+     * used. Null hides the 收藏 section so a host without the binding never paints an
+     * empty shelf that looks like "no bookmarks".
+     */
+    val bookmarkDependencies: LibraryDependencies? = null,
+    /** Opens one bookmark row (a topic/floor/article); null keeps the row static. */
+    val onOpenBookmark: ((LibraryItem) -> Unit)? = null,
 )
 
 private sealed interface LibraryRow {
@@ -136,6 +147,11 @@ fun ThreadLibraryPage(
     // Real page totals reported by the stores; absent until the first page settles.
     var historyTotal by remember { mutableStateOf<Long?>(null) }
     var readLaterTotal by remember { mutableStateOf<Long?>(null) }
+    var bookmarkRows by remember { mutableStateOf(emptyList<LibraryItem>()) }
+    var bookmarkToken by remember { mutableStateOf<PageToken?>(null) }
+    var bookmarkTotal by remember { mutableStateOf<Long?>(null) }
+    var bookmarkLoading by remember { mutableStateOf(false) }
+    var bookmarkError by remember { mutableStateOf<String?>(null) }
     // The store's own count is readable without loading the first page, so the rail can
     // show 稍后读's real size before that section is ever opened.
     val readLaterCount by androidx.compose.runtime.produceState<Long?>(null) {
@@ -170,8 +186,7 @@ fun ThreadLibraryPage(
                     .map { page ->
                         Triple(page.items.map { LibraryRow.Saved(it) }, page.next, page.totalItems)
                     }
-                LibrarySection.Drafts -> return
-                LibrarySection.Subscription -> return
+                LibrarySection.Drafts, LibrarySection.Subscription, LibrarySection.Bookmarks -> return
             }
             result.fold(
                 onSuccess = { (pageRows, token, total) ->
@@ -192,11 +207,33 @@ fun ThreadLibraryPage(
         }
     }
 
+    suspend fun loadBookmarks(append: Boolean) {
+        val deps = dependencies.bookmarkDependencies ?: return
+        if (bookmarkLoading) return
+        bookmarkLoading = true
+        bookmarkError = null
+        try {
+            val query = LibraryQuery(
+                anchor = if (append && bookmarkToken != null) PageAnchor.After(bookmarkToken!!) else PageAnchor.Start,
+            )
+            deps.load(query).fold(
+                onSuccess = { page ->
+                    bookmarkRows = if (append) bookmarkRows + page.items else page.items
+                    bookmarkToken = page.nextToken
+                    bookmarkTotal = page.totalCount.toLong()
+                },
+                onFailure = { failure -> bookmarkError = failure.message ?: "读取收藏失败" },
+            )
+        } finally {
+            bookmarkLoading = false
+        }
+    }
+
     LaunchedEffect(refreshRequest) {
         if (refreshRequest != 0 && section != LibrarySection.Drafts &&
             section != LibrarySection.Subscription
         ) {
-            load(append = false)
+            if (section == LibrarySection.Bookmarks) loadBookmarks(append = false) else load(append = false)
         }
     }
     val listState = rememberLazyListState()
@@ -205,8 +242,14 @@ fun ThreadLibraryPage(
         next = null
         draftError = null
         listState.scrollToItem(0)
-        if (section != LibrarySection.Drafts && section != LibrarySection.Subscription) {
-            load(append = false)
+        when (section) {
+            LibrarySection.Bookmarks -> {
+                bookmarkRows = emptyList()
+                bookmarkToken = null
+                loadBookmarks(append = false)
+            }
+            LibrarySection.Drafts, LibrarySection.Subscription -> Unit
+            else -> load(append = false)
         }
     }
     // Reading down to the last row fetches the next page instead of requiring a trip to
@@ -218,7 +261,13 @@ fun ThreadLibraryPage(
         }
             .distinctUntilChanged()
             .collect { (last, total) ->
-                if (total > 0 && last >= total - 2 && next != null && !loading && error == null) {
+                if (section == LibrarySection.Bookmarks) {
+                    if (total > 0 && last >= total - 2 && bookmarkToken != null &&
+                        !bookmarkLoading && bookmarkError == null
+                    ) {
+                        loadBookmarks(append = true)
+                    }
+                } else if (total > 0 && last >= total - 2 && next != null && !loading && error == null) {
                     load(append = true)
                 }
             }
@@ -228,7 +277,9 @@ fun ThreadLibraryPage(
         Row(Modifier.fillMaxSize()) {
             LibrarySectionRail(
                 selected = section,
+                hideBookmarks = dependencies.bookmarkDependencies == null,
                 counts = buildMap {
+                    bookmarkTotal?.let { put(LibrarySection.Bookmarks, it) }
                     historyTotal?.let { put(LibrarySection.History, it) }
                     (readLaterCount ?: readLaterTotal)?.let { put(LibrarySection.ReadLater, it) }
                     // Drafts are observed as a whole list, so its size is the real count.
@@ -246,6 +297,7 @@ fun ThreadLibraryPage(
                 LibrarySectionHeader(
                     section = section,
                     count = when (section) {
+                        LibrarySection.Bookmarks -> bookmarkTotal
                         LibrarySection.History -> historyTotal
                         LibrarySection.ReadLater -> readLaterCount ?: readLaterTotal
                         LibrarySection.Drafts -> drafts.size.toLong()
@@ -266,6 +318,64 @@ fun ThreadLibraryPage(
                 ) {
                     when (section) {
                         LibrarySection.Subscription -> Unit
+
+                        LibrarySection.Bookmarks -> {
+                            if (bookmarkRows.isEmpty() && !bookmarkLoading && bookmarkError == null) {
+                                item {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        ThreadEmpty(
+                                            title = "还没有收藏",
+                                            message = "在帖子里收藏主题或楼层后会出现在这里。",
+                                        )
+                                    }
+                                }
+                            }
+                            items(
+                                count = bookmarkRows.size,
+                                key = { index -> "bookmark:${bookmarkRows[index].bookmark.id}" },
+                            ) { index ->
+                                val row = bookmarkRows[index]
+                                BookmarkLibraryRow(
+                                    item = row,
+                                    sourceLabel = dependencies.sourceLabel,
+                                    nowMs = nowMs,
+                                    onClick = dependencies.onOpenBookmark?.let { open -> { open(row) } },
+                                )
+                            }
+                            item {
+                                when {
+                                    bookmarkError != null -> Column {
+                                        BasicText(
+                                            text = "读取失败：$bookmarkError",
+                                            style = typography.meta.copy(color = colors.danger),
+                                        )
+                                        ThreadButton(
+                                            text = "重试",
+                                            onClick = { scope.launch { loadBookmarks(append = false) } },
+                                            variant = ThreadButtonVariant.Secondary,
+                                            size = ThreadButtonSize.Small,
+                                        )
+                                    }
+
+                                    bookmarkLoading -> BasicText(
+                                        text = "正在读取…",
+                                        style = typography.meta.copy(color = colors.inkMuted),
+                                    )
+
+                                    bookmarkToken != null -> ThreadButton(
+                                        text = "加载更多",
+                                        onClick = { scope.launch { loadBookmarks(append = true) } },
+                                        variant = ThreadButtonVariant.Secondary,
+                                        size = ThreadButtonSize.Small,
+                                    )
+
+                                    bookmarkRows.isNotEmpty() -> BasicText(
+                                        text = "没有更多了",
+                                        style = typography.meta.copy(color = colors.inkMuted),
+                                    )
+                                }
+                            }
+                        }
 
                         LibrarySection.Drafts -> {
                             if (draftError != null) {

@@ -43,6 +43,17 @@ data class PendingTopicOpen(
     }
 }
 
+/** A cross-page request to open one board (search channel hit, etc.). */
+data class PendingChannelOpen(
+    val sourceId: String,
+    val channelId: String,
+) {
+    init {
+        require(sourceId.isNotBlank()) { "A pending channel needs a source id" }
+        require(channelId.isNotBlank()) { "A pending channel needs a channel id" }
+    }
+}
+
 /**
  * The Channels workspace selection, kept local to the page.
  *

@@ -49,6 +49,18 @@ data class ThreadToastAction(
     val onClick: () -> Unit,
 )
 
+/**
+ * Sink for one-line notifications (stores emit 「已复制」「举报失败」 without knowing which
+ * host paints them). Implemented by the workspace's design toast host; the legacy
+ * components host also satisfies it so old call sites keep compiling.
+ */
+interface ThreadToastSink {
+    fun show(message: String)
+
+    /** Action-bearing variant; hosts that cannot offer an action fall back to [show]. */
+    fun show(message: String, actionLabel: String?, onAction: (() -> Unit)?) = show(message)
+}
+
 /** One toast message. A new [id] restarts the dwell timer. */
 data class ThreadToastMessage(
     val text: String,

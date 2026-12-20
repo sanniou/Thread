@@ -6,7 +6,7 @@ import ai.saniou.coreui.design.primitives.ThreadIconButton
 import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadPaneHeader
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.coreui.design.primitives.ThreadToastSink
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.components.theme.ThreadSource
@@ -85,7 +85,7 @@ fun ThreadReaderHost(
     channelName: String,
     dependencies: ThreadDependencies,
     /** The workspace toast host; null keeps notifications local to the store (tests/previews). */
-    toastHost: ThreadToastHostState? = null,
+    toastHost: ThreadToastSink? = null,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     /** Opens a real user profile as (sourceId, userId); null keeps author taps inert. */

@@ -1,7 +1,7 @@
 package ai.saniou.thread.ui.pages.feed
 
 import ai.saniou.coreui.design.primitives.ThreadEmpty
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.coreui.design.primitives.ThreadToastSink
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.feature.feed.FeedDependencies
@@ -80,7 +80,7 @@ fun ThreadFeedPage(
     threadDependencies: ThreadDependencies,
     shellClass: ThreadShellClass,
     /** Workspace toast host, so the reader's 已复制 / 举报失败 effects are painted. */
-    toastHost: ThreadToastHostState? = null,
+    toastHost: ThreadToastSink? = null,
     modifier: Modifier = Modifier,
     /** ⌘R / F5 from the workspace key handler: re-read this page, not some other one. */
     refreshRequest: Int = 0,
@@ -266,7 +266,7 @@ private fun feedShortcutsThread(
 private fun FeedReaderSlot(
     target: ThreadFeedTarget?,
     threadDependencies: ThreadDependencies,
-    toastHost: ThreadToastHostState?,
+    toastHost: ThreadToastSink?,
     modifier: Modifier,
     onBack: (() -> Unit)?,
     onOpenTopic: ((String, String) -> Unit)? = null,

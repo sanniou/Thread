@@ -1,5 +1,6 @@
 package ai.saniou.coreui.design.primitives
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +61,12 @@ fun ThreadIconButton(
     val interaction = remember { MutableInteractionSource() }
     val state = rememberThreadVisualState(interaction, enabled, loading, forcedState)
     val shape = RoundedCornerShape(radii.sm)
-    val fill = threadIconFill(variant, state, colors)
+    val motion = ThreadTheme.motion
+    val fill by animateColorAsState(
+        targetValue = threadIconFill(variant, state, colors),
+        animationSpec = motion.tweenSpec(motion.feedbackMs, motion.easeOut),
+        label = "thread-icon-button-fill",
+    )
     val tint = threadIconTint(variant, state, colors)
     val outline = when {
         !state.enabled -> null

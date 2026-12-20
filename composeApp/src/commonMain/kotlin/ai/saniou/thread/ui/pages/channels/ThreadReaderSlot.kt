@@ -1,6 +1,6 @@
 package ai.saniou.thread.ui.pages.channels
 
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.coreui.design.primitives.ThreadToastSink
 import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.thread.feature.channels.ChannelItem
 import ai.saniou.thread.feature.channels.ChannelState
@@ -25,7 +25,7 @@ internal fun ReaderSlot(
     state: ChannelState,
     selection: ThreadChannelsSelection,
     threadDependencies: ThreadDependencies,
-    toastHost: ThreadToastHostState?,
+    toastHost: ThreadToastSink?,
     channel: ChannelItem?,
     modifier: Modifier,
     onBack: (() -> Unit)?,

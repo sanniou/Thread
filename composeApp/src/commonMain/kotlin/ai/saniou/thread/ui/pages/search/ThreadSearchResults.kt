@@ -2,6 +2,7 @@ package ai.saniou.thread.ui.pages.search
 
 import ai.saniou.coreui.design.primitives.ThreadAvatar
 import ai.saniou.coreui.design.primitives.ThreadChip
+import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadChipVariant
 import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.primitives.threadHovered
@@ -37,22 +38,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 
 internal enum class SearchKind { Topic, Comment, User, Channel, Tag }
 
 /** Test tags of the search surface: one for the empty-state history block. */
 object ThreadSearchTestTags {
     const val RecentQueries = "thread-search-recent-queries"
+    const val RelatedChannels = "thread-search-related-channels"
 }
+
+/** One right-aligned count column (replies / likes / topics); null when the source did not send one. */
+internal data class SearchStat(val value: String, val label: String)
 
 /** One display row. Only [kind]'s matching entity is non-null; the rest stay null. */
 internal data class SearchRow(
@@ -76,6 +85,10 @@ internal data class SearchRow(
     val channel: Channel? = null,
     /** The tag name for [SearchKind.Tag]; the other kinds keep it null. */
     val tag: String? = null,
+    /** Topic cover thumbnail when the source returned an image; null keeps no thumbnail. */
+    val coverUrl: String? = null,
+    /** Right-hand count column; null when the source carried no count. */
+    val stat: SearchStat? = null,
 )
 
 internal data class SourceFailure(
@@ -168,6 +181,34 @@ internal fun SearchResultRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        row.coverUrl?.let { url ->
+            ThreadRemoteImage(
+                url = url,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(width = 56.dp, height = 40.dp)
+                    .clip(RoundedCornerShape(ThreadTheme.radius.sm)),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        row.stat?.let { stat ->
+            Column(
+                modifier = Modifier.width(44.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                BasicText(
+                    text = stat.value,
+                    style = typography.bodyStrong.copy(color = colors.ink),
+                    maxLines = 1,
+                )
+                BasicText(
+                    text = stat.label,
+                    style = typography.label.copy(color = colors.inkMuted),
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -185,6 +226,8 @@ internal fun SearchPrompt(
     sources: List<String>,
     recentQueries: List<String> = emptyList(),
     onPickRecent: ((String) -> Unit)? = null,
+    relatedChannels: List<Channel> = emptyList(),
+    onOpenChannel: ((String, Channel) -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -200,6 +243,29 @@ internal fun SearchPrompt(
             style = typography.body.copy(color = colors.inkSecondary),
             modifier = Modifier.padding(top = spacing.s4),
         )
+        if (relatedChannels.isNotEmpty()) {
+            BasicText(
+                text = "相关版块",
+                style = typography.label.copy(color = colors.inkMuted),
+                modifier = Modifier.padding(top = spacing.s12),
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ThreadSearchTestTags.RelatedChannels)
+                    .padding(top = spacing.s6),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+                verticalArrangement = Arrangement.spacedBy(spacing.s6),
+            ) {
+                relatedChannels.forEach { channel ->
+                    ThreadChip(
+                        label = channel.displayName?.takeIf { it.isNotBlank() } ?: channel.name,
+                        variant = ThreadChipVariant.Tag,
+                        onClick = onOpenChannel?.let { open -> { open(channel.sourceId, channel) } },
+                    )
+                }
+            }
+        }
         if (recentQueries.isNotEmpty()) {
             BasicText(
                 text = "热门搜索",
@@ -361,7 +427,6 @@ private fun topicRow(
             topic.author.displayAuthorName(capabilities)
                 .takeIf { !capabilities.supportsAuthorAvatars },
             sourceName,
-            if (topic.commentCountKnown) "${compactCountLabel(topic.commentCount)} 回复" else null,
             // 点赞数只在来源真的带了 agreeCount 时才出现；null 不是 0。
             topic.agreeCount?.takeIf { it > 0 }?.let { "${compactCountLabel(it)} 赞" },
             relativeTimeLabel(nowMs, topic.createdAt.toEpochMilliseconds()),
@@ -370,6 +435,12 @@ private fun topicRow(
         avatarUrl = topic.author.avatar,
         showAuthorAvatar = capabilities.supportsAuthorAvatars,
         topic = topic,
+        coverUrl = topic.images.firstOrNull()?.let { it.thumbnailUrl ?: it.originalUrl },
+        stat = if (topic.commentCountKnown) {
+            SearchStat(compactCountLabel(topic.commentCount), "回复")
+        } else {
+            null
+        },
     )
 }
 
@@ -420,16 +491,13 @@ private fun channelRow(sourceId: String, sourceName: String, channel: Channel) =
     title = channel.displayName?.takeIf { it.isNotBlank() }
         ?: channel.name.ifBlank { "（未命名板块）" },
     excerpt = (channel.descriptionText ?: channel.description).plainExcerpt(),
-    meta = metaLine(
-        sourceName,
-        channel.topicCount?.let { "${compactCountLabel(it)} 个主题" },
-        "板块",
-    ),
+    meta = metaLine(sourceName, "板块"),
     avatarName = channel.name,
     // `Channel` has no avatar field: its own artwork is `logoUrl`, which is what the
     // directory draws too. A channel without one keeps its initials.
     avatarUrl = channel.logoUrl,
     channel = channel,
+    stat = channel.topicCount?.let { SearchStat(compactCountLabel(it), "主题") },
 )
 
 private fun tagRow(sourceId: String, sourceName: String, tag: String) = SearchRow(

@@ -77,10 +77,18 @@ data class ThreadToast(
  * Owned by the shell; pages call [show] instead of creating their own snackbar hosts.
  */
 @Stable
-class ThreadToastHostState(private val maxToasts: Int = 2) {
+class ThreadToastHostState(private val maxToasts: Int = 2) : ai.saniou.coreui.design.primitives.ThreadToastSink {
     private var nextId: Int = 0
     var toasts: List<ThreadToast> by mutableStateOf(emptyList())
         private set
+
+    override fun show(message: String) {
+        show(message, null, null, 4_000L)
+    }
+
+    override fun show(message: String, actionLabel: String?, onAction: (() -> Unit)?) {
+        show(message, actionLabel, onAction, 4_000L)
+    }
 
     fun show(
         message: String,

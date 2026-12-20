@@ -48,6 +48,7 @@ import ai.saniou.thread.feature.app.resolveThreadRepositories
 import ai.saniou.thread.app.ShellBootstrapCoordinator
 import ai.saniou.thread.feature.wiring.DomainChannelDependencies
 import ai.saniou.thread.feature.wiring.DomainContentBlockFilter
+import ai.saniou.thread.feature.wiring.DomainAuthOnboardingDependencies
 import ai.saniou.thread.feature.wiring.DomainFeedDependencies
 import ai.saniou.thread.feature.wiring.DomainThreadDependencies
 import ai.saniou.thread.feature.wiring.PostBookmarkWriter
@@ -112,6 +113,8 @@ fun ThreadApp(
      * start two refresh loops over the same repositories); null creates and owns one here.
      */
     shellBootstrap: ShellBootstrapCoordinator? = null,
+    /** Platform crash capture point; desktop hands its window handler's holder here. */
+    crashHolder: ai.saniou.thread.feature.crash.CrashStateHolder? = null,
 ) {
     val repositories = remember(di) { resolveThreadRepositories(di) }
     val appearanceScope = rememberCoroutineScope()
@@ -381,6 +384,7 @@ fun ThreadApp(
                 accountRepository = repositories.accountRepository,
                 mediaDownloads = mediaDownloads,
                 notificationPreferencesRepository = repositories.notificationPreferencesRepository,
+                currentVersion = ai.saniou.thread.feature.settings.ThreadBuildInfo.VERSION,
             ),
             loginDependencies = ThreadLoginDependencies(
                 loginRepository = repositories.loginRepository,
@@ -394,6 +398,13 @@ fun ThreadApp(
                 searchHistory = repositories.searchHistoryRepository,
             ),
             profileLoader = profileLoader,
+            onboardingDependencies = remember(repositories) {
+                DomainAuthOnboardingDependencies(
+                    settingsRepository = repositories.settingsRepository,
+                    sourceRepository = repositories.sourceRepository,
+                    accountRepository = repositories.accountRepository,
+                )
+            },
             sourcesDependencies = ThreadSourcesDependencies(
                 sourceRepository = repositories.sourceRepository,
                 accountRepository = repositories.accountRepository,
@@ -406,6 +417,11 @@ fun ThreadApp(
             postDraftRepository = postDraftRepository,
             sourceRepository = repositories.sourceRepository,
             subscriptionRepository = repositories.subscriptionRepository,
+            bookmarkRepository = repositories.bookmarkRepository,
+            bookmarkQueryRepository = runCatching {
+                di.direct.instance<ai.saniou.thread.domain.repository.BookmarkQueryRepository>()
+            }.getOrNull(),
+            readerRepository = repositories.readerRepository,
             chatConnectors = chatConnectors,
             connectivityRepository = connectivity,
             modifier = modifier,
@@ -425,6 +441,13 @@ fun ThreadApp(
             // Only a real platform sheet reaches the viewer. Passing the clipboard fallback
             // here would make the viewer claim 已打开分享 for a copy nobody can see.
             onShareImage = threadImageViewerShare(onShare),
+            crashHolder = crashHolder,
+            updateDependencies = repositories.updateRepository?.let { repo ->
+                ai.saniou.thread.feature.update.DomainUpdateDependencies(
+                    repository = repo,
+                    onCopy = clipboard::copyText,
+                )
+            },
         )
         }
     }

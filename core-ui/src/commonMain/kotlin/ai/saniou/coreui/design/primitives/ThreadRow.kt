@@ -1,5 +1,6 @@
 package ai.saniou.coreui.design.primitives
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,11 +70,16 @@ fun ThreadRow(
     val density = ThreadTheme.density
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.threadHovered(enabled)
-    val background = when {
-        selected -> colors.selection
-        hovered && enabled && onClick != null -> colors.surfaceSunken
-        else -> colors.surface.copy(alpha = 0f)
-    }
+    val motion = ThreadTheme.motion
+    val background by animateColorAsState(
+        targetValue = when {
+            selected -> colors.selection
+            hovered && enabled && onClick != null -> colors.surfaceSunken
+            else -> colors.surface.copy(alpha = 0f)
+        },
+        animationSpec = motion.tweenSpec(motion.feedbackMs, motion.easeOut),
+        label = "thread-row-background",
+    )
     val titleColor = when {
         !enabled -> colors.inkDisabled
         variant == ThreadRowVariant.Notification && !unread -> colors.inkSecondary

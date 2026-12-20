@@ -5,7 +5,7 @@ import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.primitives.ThreadField
-import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.design.primitives.ThreadSpinner
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Topic

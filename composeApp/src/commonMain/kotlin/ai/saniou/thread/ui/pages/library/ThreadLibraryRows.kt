@@ -10,6 +10,7 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.history.HistoryArticle
 import ai.saniou.thread.domain.model.history.HistoryItem
+import ai.saniou.thread.feature.library.LibraryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
@@ -101,6 +102,40 @@ internal fun HistoryLibraryRow(
         timeLabel = relativeTimeLabel(nowMs, item.accessTime.toEpochMilliseconds()),
         progressLabel = progress,
         thumbnailUrl = thumbnail,
+        onClick = onClick,
+    )
+}
+
+/** Source id a bookmark points at: the quote's `<sourceId>.<Type>` prefix, else null. */
+internal val LibraryItem.bookmarkSourceId: String?
+    get() = when (val b = bookmark) {
+        is ai.saniou.thread.domain.model.bookmark.Bookmark.Quote ->
+            b.sourceType.substringBeforeLast('.').takeIf { it.isNotBlank() && it != b.sourceType }
+        else -> null
+    }
+
+/**
+ * One real bookmark row (`BookmarkRepository`): title/snippet, source display name,
+ * save time, and any local tag names the row carries. A floor bookmark shows its stored
+ * floor so the row says where it points.
+ */
+@Composable
+internal fun BookmarkLibraryRow(
+    item: LibraryItem,
+    sourceLabel: (String) -> String?,
+    nowMs: Long,
+    onClick: (() -> Unit)?,
+) {
+    val progress = item.floor?.takeIf { it > 0 }?.let { "第 $it 楼" }
+        ?: item.postLabel?.takeIf { it.isNotBlank() }
+    val excerpt = item.snippet.plainExcerpt().takeIf { it.isNotBlank() }
+    LibraryContentRow(
+        title = item.title,
+        sourceName = item.bookmarkSourceId?.let { sourceLabel(it) },
+        excerpt = excerpt,
+        timeLabel = relativeTimeLabel(nowMs, item.bookmark.createdAt.toEpochMilliseconds()),
+        progressLabel = progress,
+        thumbnailUrl = null,
         onClick = onClick,
     )
 }

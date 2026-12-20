@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.coreui.design.primitives.ThreadToastSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +18,7 @@ class FeedStore(
     private val dependencies: FeedDependencies,
     private val scope: CoroutineScope,
     initialState: FeedState = FeedState(),
-    private val toastHost: ThreadToastHostState? = null,
+    private val toastHost: ai.saniou.coreui.design.primitives.ThreadToastSink? = null,
 ) {
     private val mutableState = MutableStateFlow(initialState)
     val state: StateFlow<FeedState> = mutableState.asStateFlow()

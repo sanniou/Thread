@@ -6,6 +6,7 @@ import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.model.inbox.InboxEvent
+import ai.saniou.thread.feature.library.LibraryItem
 import ai.saniou.thread.ui.pages.channels.PendingTopicOpen
 import ai.saniou.coreui.design.primitives.ThreadToast
 import ai.saniou.coreui.design.primitives.ThreadToastMessage
@@ -94,6 +95,18 @@ internal fun historyPendingTarget(item: HistoryItem): PendingTopicOpen? = when (
     )
 
     else -> null
+}
+
+/**
+ * Maps one real bookmark row to a forum topic when it points at one.
+ *
+ * A topic/floor quote carries its topic id (a floor row also resolved its parent topic at
+ * read time); a link/image/media/note bookmark has no thread target and stays in the shelf.
+ */
+internal fun bookmarkPendingTarget(item: LibraryItem): PendingTopicOpen? {
+    val sourceId = item.topicSourceId ?: return null
+    val topicId = item.topicId ?: return null
+    return pendingTopicOpenOrNull(sourceId = sourceId, channelId = null, topicId = topicId)
 }
 
 /**

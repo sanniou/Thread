@@ -1,6 +1,6 @@
 package ai.saniou.thread.ui.pages.settings
 
-import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.design.primitives.ThreadSpinner
 import ai.saniou.coreui.design.primitives.ThreadButton
 import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant

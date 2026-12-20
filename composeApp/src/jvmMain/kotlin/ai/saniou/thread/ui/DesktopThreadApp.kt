@@ -17,6 +17,8 @@ import ai.saniou.thread.platform.DesktopUserDataFileService
 import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.ui.app.ThreadApp
 import ai.saniou.thread.ui.shell.ThreadWindowActions
+import ai.saniou.thread.feature.crash.CrashStateHolder
+import ai.saniou.thread.feature.crash.DesktopCrashHandler
 import ai.saniou.thread.feature.app.shareLink
 import ai.saniou.thread.feature.app.rememberShellBootstrapCoordinator
 import ai.saniou.thread.feature.app.resolveThreadRepositories
@@ -198,6 +200,8 @@ fun runThreadAppWindow(args: Array<String>) = application {
             )
         }
 
+        val crashHolder = remember { CrashStateHolder() }
+        DesktopCrashHandler(holder = crashHolder) {
         Box(modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(
                 LocalSystemNotificationService provides systemNotifications,
@@ -225,9 +229,11 @@ fun runThreadAppWindow(args: Array<String>) = application {
                     ),
                     onNewWindow = { extraWindows.add(nextWindowId[0]++) },
                     shellBootstrap = shellBootstrap,
+                    crashHolder = crashHolder,
                 )
             }
             DesktopResizeZones(resizer = resizer)
+        }
         }
     }
     // ⌘T: a second undecorated window over the same DI, so it is another view of the same
@@ -241,6 +247,8 @@ fun runThreadAppWindow(args: Array<String>) = application {
                 state = rememberWindowState(size = DpSize(1280.dp, 860.dp)),
                 undecorated = true,
             ) {
+                val crashHolder = remember { CrashStateHolder() }
+                DesktopCrashHandler(holder = crashHolder) {
                 ThreadApp(
                     di = di,
                     attachmentPicker = attachmentPicker,
@@ -249,10 +257,18 @@ fun runThreadAppWindow(args: Array<String>) = application {
                     voiceRecorder = voiceRecorder,
                     mediaDownloads = mediaDownloads,
                     onShare = { title, link -> shareService.shareLink(title, link) },
+                    titleBarModifier = Modifier.threadWindowDrag(window),
+                    windowActions = ThreadWindowActions(
+                        close = { extraWindows.remove(id) },
+                        minimize = { window.minimize() },
+                        maximize = { window.toggleMaximized() },
+                    ),
+                    crashHolder = crashHolder,
                     // The process owns one coordinator; a second window is another view,
                     // not a second set of background loops.
                     shellBootstrap = shellBootstrap,
                 )
+                }
             }
         }
     }

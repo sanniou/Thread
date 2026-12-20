@@ -239,9 +239,26 @@ private fun notificationDeliveryDescription(delivery: NotificationDelivery): Str
 }
 
 @Composable
-internal fun AboutPanel() {
+internal fun AboutPanel(
+    currentVersion: String = "",
+    onCheckUpdate: (() -> Unit)? = null,
+) {
     PanelTitle("关于 Thread", "桌面优先的论坛与阅读工作台")
-    EmptyHint("Thread · 草稿预览版。参考项目：TiebaLite（GPLv3）、lightdao、CFluxDo；感谢原作者。")
+    EmptyHint(
+        buildString {
+            append("Thread · 草稿预览版")
+            if (currentVersion.isNotBlank()) append(" · v$currentVersion")
+            append("。参考项目：TiebaLite（GPLv3）、lightdao、CFluxDo；感谢原作者。")
+        },
+    )
+    if (onCheckUpdate != null) {
+        ThreadButton(
+            text = "检查更新",
+            onClick = onCheckUpdate,
+            variant = ThreadButtonVariant.Secondary,
+            size = ThreadButtonSize.Small,
+        )
+    }
 }
 
 /** A sunken token plate; the only "empty" rendering the settings panels use. */

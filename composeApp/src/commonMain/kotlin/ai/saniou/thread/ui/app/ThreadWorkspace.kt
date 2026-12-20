@@ -4,9 +4,8 @@ import ai.saniou.coreui.components.theme.ThreadComponentsTokens
 import ai.saniou.coreui.design.primitives.ThreadToast
 import ai.saniou.coreui.design.primitives.ThreadToastAction
 import ai.saniou.coreui.design.primitives.ThreadToastMessage
+import ai.saniou.coreui.design.primitives.ThreadToastSink
 import ai.saniou.coreui.design.primitives.ThreadToastTone
-import ai.saniou.coreui.components.primitives.ThreadToastHost
-import ai.saniou.coreui.components.primitives.rememberThreadToastHostState
 import ai.saniou.coreui.design.primitives.LocalThreadTextInputFocusTracker
 import ai.saniou.coreui.design.primitives.rememberThreadTextInputFocusTracker
 import ai.saniou.coreui.design.tokens.ThreadAccent
@@ -28,8 +27,20 @@ import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.feed.FeedDependencies
 import ai.saniou.thread.feature.feed.LocalThreadTagOpener
 import ai.saniou.thread.feature.feed.ThreadTagTarget
+import ai.saniou.thread.feature.auth.AuthOnboardingDependencies
+import ai.saniou.thread.feature.auth.AuthOnboardingEvent
+import ai.saniou.thread.feature.auth.AuthOnboardingSheet
+import ai.saniou.thread.feature.auth.AuthOnboardingStore
+import ai.saniou.thread.feature.crash.CrashBoundary
+import ai.saniou.thread.feature.crash.CrashStateHolder
+import ai.saniou.thread.feature.library.LibraryDependencies
+import ai.saniou.thread.feature.library.LibraryItem
 import ai.saniou.thread.feature.thread.ThreadDependencies
+import ai.saniou.thread.feature.wiring.DomainLibraryDependencies
+import ai.saniou.thread.feature.wiring.LibraryArticleState
+import ai.saniou.thread.feature.wiring.ReaderArticleState
 import ai.saniou.thread.ui.pages.channels.LocalThreadImageOpener
+import ai.saniou.thread.ui.pages.channels.PendingChannelOpen
 import ai.saniou.thread.ui.pages.channels.PendingTopicOpen
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPage
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPaneWidths
@@ -65,6 +76,12 @@ import ai.saniou.thread.ui.shell.ThreadShell
 import ai.saniou.thread.ui.shell.ThreadShellClass
 import ai.saniou.thread.ui.shell.classifyThreadShell
 import ai.saniou.thread.ui.shell.ThreadWindowActions
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,6 +96,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
@@ -116,6 +134,10 @@ fun ThreadWorkspace(
     postDraftRepository: PostDraftRepository? = null,
     sourceRepository: SourceRepository? = null,
     subscriptionRepository: SubscriptionRepository? = null,
+    /** Real bookmark store for the 收藏 shelf section; null hides that section. */
+    bookmarkRepository: ai.saniou.thread.domain.repository.BookmarkRepository? = null,
+    bookmarkQueryRepository: ai.saniou.thread.domain.repository.BookmarkQueryRepository? = null,
+    readerRepository: ai.saniou.thread.domain.repository.ReaderRepository? = null,
     chatConnectors: List<SourceChatConnector>,
     /** Real connectivity owner; null keeps the shell at UNKNOWN and paints no banner. */
     connectivityRepository: ConnectivityRepository? = null,
@@ -142,8 +164,20 @@ fun ThreadWorkspace(
     onCycleTheme: (() -> Unit)? = null,
     /** Meta image share surface; null makes the viewer copy the URL instead. */
     onShareImage: ((String) -> Unit)? = null,
+    /** Platform crash capture point; null keeps the app-scoped holder (desktop wires its window). */
+    crashHolder: CrashStateHolder? = null,
+    /**
+     * First-run onboarding port (catalog sources + one persisted flag). Null skips the
+     * first-run overlay (previews/tests without a settings store).
+     */
+    onboardingDependencies: AuthOnboardingDependencies? = null,
+    /** Release-check dependencies for the update sheet; null hides the 检查更新 entry. */
+    updateDependencies: ai.saniou.thread.feature.update.UpdateDependencies? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
+    // One holder for the whole app: the desktop window handler reports into it and the
+    // boundary below renders the fallback instead of a dead window.
+    val appCrashHolder = crashHolder ?: remember { CrashStateHolder() }
     val scope = rememberCoroutineScope()
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
     // Tag page target, paired with [WorkspaceSurface.Tag]; kept out of the enum so the
@@ -157,6 +191,8 @@ fun ThreadWorkspace(
     // A topic another destination asked to open. Channels owns the reader, so the request
     // rides through this one state slot and is cleared by the page after it is applied.
     var pendingTopic by remember { mutableStateOf<PendingTopicOpen?>(null) }
+    // A board another destination asked to open (search channel hit).
+    var pendingChannel by remember { mutableStateOf<PendingChannelOpen?>(null) }
     // Every entry point that opens a stored topic shares this one transition, so a new route
     // cannot forget the destination switch.
     fun openPending(target: PendingTopicOpen?) {
@@ -166,6 +202,21 @@ fun ThreadWorkspace(
     // workspace event, and its 「查看帖子 →」 has to route the reader like any other open.
     var toast by remember { mutableStateOf<ThreadToastMessage?>(null) }
     var toastId by remember { mutableStateOf(0L) }
+    // First-run choice: shown once until the reader picks guest or login; the store reads
+    // the persisted flag (and existing accounts) before deciding.
+    val onboardingStore = remember(onboardingDependencies, scope) {
+        onboardingDependencies?.let { deps ->
+            AuthOnboardingStore(dependencies = deps, scope = scope)
+        }
+    }
+    LaunchedEffect(onboardingStore) { onboardingStore?.start() }
+    val onboardingState = onboardingStore?.state?.collectAsState()?.value
+    LaunchedEffect(onboardingState?.pendingLoginSourceId) {
+        val pending = onboardingState?.pendingLoginSourceId ?: return@LaunchedEffect
+        loginDependencies?.preferredSourceId = pending
+        surface = WorkspaceSurface.Login
+        onboardingStore?.dispatch(AuthOnboardingEvent.LoginHandled)
+    }
     // One counter for every text field under the workspace: the key handler stands down
     // while it is non-zero, so `/` and `` ` `` stay characters instead of commands.
     val textInputFocus = rememberThreadTextInputFocusTracker()
@@ -187,11 +238,46 @@ fun ThreadWorkspace(
         connectivityRepository?.state?.reconnectSignals()?.collect { refreshTick += 1 }
     }
     var pendingCompose by remember { mutableStateOf(false) }
+    var updateSheetOpen by remember { mutableStateOf(false) }
     val imageViewer = remember { ThreadImageViewerState() }
-    // Reader Notify effects (已复制 / 举报失败) need this host, or the store drops them.
-    val readerToastHost = rememberThreadToastHostState()
+    // Reader Notify effects (已复制 / 举报失败) share the design toast layer instead of
+    // a second components host: one toast stack for the whole workspace.
+    var readerToast by remember { mutableStateOf<ThreadToastMessage?>(null) }
+    var readerToastSeq by remember { mutableStateOf(0L) }
+    val readerToastHost = remember {
+        object : ThreadToastSink {
+            override fun show(message: String) {
+                readerToastSeq += 1
+                readerToast = ThreadToastMessage(
+                    text = message,
+                    tone = if (message.contains("失败") || message.contains("无法")) {
+                        ThreadToastTone.Danger
+                    } else {
+                        ThreadToastTone.Neutral
+                    },
+                    id = readerToastSeq,
+                )
+            }
+        }
+    }
     val imageOpener = remember(imageViewer) { ThreadImageOpener(imageViewer::open) }
-    val search = remember(searchDependencies) {
+    // Related boards for the search empty state: the real catalog of each configured
+    // source, capped so the block stays a short prompt rather than a directory dump.
+    val relatedChannels by produceState(
+        initialValue = emptyList<ai.saniou.thread.domain.model.forum.Channel>(),
+        sourceRepository,
+    ) {
+        val repo = sourceRepository ?: return@produceState
+        value = runCatching {
+            repo.getAvailableSources()
+                .flatMap { source ->
+                    runCatching { source.observeChannels().first() }.getOrDefault(emptyList())
+                }
+                .distinctBy { "${it.sourceId}:${it.id}" }
+                .take(6)
+        }.getOrDefault(emptyList())
+    }
+    val search = remember(searchDependencies, relatedChannels) {
         searchDependencies?.let { deps ->
             ThreadSearchDependencies(
                 connectors = deps.connectors,
@@ -209,15 +295,27 @@ fun ThreadWorkspace(
                     openPending(pendingTopicOpenOrNull(sourceId, null, comment.topicId))
                     surface = null
                 },
-                onOpenUser = { _, _ -> surface = null },
+                onOpenUser = { sourceId, author ->
+                    val open = openProfile
+                    if (open != null) {
+                        open(sourceId, author.id)
+                    } else {
+                        surface = null
+                    }
+                },
                 searchHistory = deps.searchHistory,
-                onOpenChannel = { _, _ -> surface = null; destination = ThreadDestination.Channels },
+                onOpenChannel = { sourceId, channel ->
+                    pendingChannel = PendingChannelOpen(sourceId, channel.id)
+                    surface = null
+                    destination = ThreadDestination.Channels
+                },
                 // A 标签 hit opens the real tag page on the source that returned it.
                 onOpenTag = { sourceId, tag ->
                     tagTarget = ThreadTagTarget(sourceId, tag)
                     surface = WorkspaceSurface.Tag
                 },
                 onCancel = { surface = null },
+                relatedChannels = relatedChannels,
             )
         }
     }
@@ -236,10 +334,26 @@ fun ThreadWorkspace(
     ) {
         value = profileLoader?.moderationSupport()
     }
+    // The sources page's 添加数据源 needs the same login surface the settings entry opens.
+    val sourcesWithLogin = remember(sourcesDependencies, loginDependencies) {
+        sourcesDependencies?.let { deps ->
+            if (deps.onOpenLogin != null) {
+                deps
+            } else {
+                ThreadSourcesDependencies(
+                    sourceRepository = deps.sourceRepository,
+                    accountRepository = deps.accountRepository,
+                    connectorRegistry = deps.connectorRegistry,
+                    onManageSource = deps.onManageSource,
+                    onOpenLogin = loginDependencies?.let { { surface = WorkspaceSurface.Login } },
+                )
+            }
+        }
+    }
     val settings = remember(
         settingsDependencies, loginDependencies, sourcesDependencies, search, profileLoader,
         settingsSources, availableSources, settingsUriHandler, moderationSupport, openProfile,
-        settingsDependencies.mediaDownloads,
+        settingsDependencies.mediaDownloads, updateDependencies,
     ) {        ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
             settingsRepository = settingsDependencies.settingsRepository,
@@ -253,6 +367,8 @@ fun ThreadWorkspace(
             onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
             mediaDownloads = settingsDependencies.mediaDownloads,
             notificationPreferencesRepository = settingsDependencies.notificationPreferencesRepository,
+            currentVersion = settingsDependencies.currentVersion,
+            onOpenUpdate = updateDependencies?.let { { updateSheetOpen = true } },
             onOpenAccountSecurity = settingsDependencies.onOpenAccountSecurity
                 ?: threadAccountSecurityOpener(
                     sources = settingsSources,
@@ -293,6 +409,24 @@ fun ThreadWorkspace(
             readLaterRepository = readLaterRepository,
             postDraftRepository = postDraftRepository,
             subscriptionRepository = subscriptionRepository,
+            bookmarkDependencies = if (bookmarkRepository != null && bookmarkQueryRepository != null) {
+                DomainLibraryDependencies(
+                    bookmarkRepository = bookmarkRepository,
+                    bookmarkQuery = bookmarkQueryRepository,
+                    articleState = readerRepository?.let { ReaderArticleState(it) }
+                        ?: LibraryArticleState.None,
+                )
+            } else {
+                null
+            },
+            onOpenBookmark = { item -> openPending(bookmarkPendingTarget(item)) },
+            onResumeDraft = { draft ->
+                // Resume in the real composer: the channels page loads the stored draft by
+                // key, so the host only needs to route there with the draft's board selected.
+                pendingChannel = PendingChannelOpen(draft.key.sourceId, draft.key.targetId)
+                pendingCompose = true
+                destination = ThreadDestination.Channels
+            },
             capabilitiesOf = { sourceId ->
                 sourceRepository?.getSource(sourceId)?.capabilities
                     ?: SourceCapabilities.Default
@@ -399,6 +533,7 @@ fun ThreadWorkspace(
         LaunchedEffect(destination, surface) {
             if (!textInputFocus.isFocused) runCatching { shortcutFocus.requestFocus() }
         }
+        CrashBoundary(holder = appCrashHolder) {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
@@ -435,77 +570,102 @@ fun ThreadWorkspace(
             },
             modifier = Modifier.fillMaxSize(),
         ) { shellClass ->
-            when (destination) {
-                ThreadDestination.Home -> ThreadHomePage(
-                    dependencies = homeDependencies,
-                    refreshRequest = refreshTick,
-                    isOffline = offline,
-                )
+            // Contract page transition: 180ms fade + small horizontal slide; reduced motion
+            // keeps only the fade (the motion tokens zero the displacement duration).
+            val motion = ThreadTheme.motion
+            val pageSpec = motion.tweenSpec<Float>(motion.standardMs, motion.easeOutCubic)
+            val slideSpec = motion.tweenSpec<androidx.compose.ui.unit.IntOffset>(motion.standardMs, motion.easeOutCubic)
+            AnimatedContent(
+                targetState = destination,
+                transitionSpec = {
+                    val enter = if (motion.reducedMotion) {
+                        fadeIn(pageSpec)
+                    } else {
+                        fadeIn(pageSpec) + slideInHorizontally(slideSpec) { it / 24 }
+                    }
+                    val exit = if (motion.reducedMotion) {
+                        fadeOut(pageSpec)
+                    } else {
+                        fadeOut(pageSpec) + slideOutHorizontally(slideSpec) { -it / 24 }
+                    }
+                    (enter togetherWith exit)
+                },
+                label = "workspace-destination",
+            ) { dest ->
+                when (dest) {
+                    ThreadDestination.Home -> ThreadHomePage(
+                        dependencies = homeDependencies,
+                        refreshRequest = refreshTick,
+                        isOffline = offline,
+                    )
 
-                ThreadDestination.Channels -> ThreadChannelsPage(
-                    channelDependencies = channelDependencies,
-                    threadDependencies = threadDependencies,
-                    toastHost = readerToastHost,
-                    shellClass = shellClass,
-                    pendingOpen = pendingTopic,
-                    onPendingConsumed = { pendingTopic = null },
-                    composeRequest = pendingCompose,
-                    onComposeRequestConsumed = { pendingCompose = false },
-                    refreshRequest = refreshTick,
-                    paneWidths = channelsPaneWidths,
-                    onPaneWidthsChange = onChannelsPaneWidthsChange,
-                    onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
-                    onOpenProfile = openProfile?.let { open -> { s, u -> open(s, u) } },
-                    onTopicPublished = { published ->
-                        toastId += 1
-                        toast = ThreadToastMessage(
-                            text = "发布成功",
-                            tone = ThreadToastTone.Success,
-                            id = toastId,
-                            action = ThreadToastAction("查看帖子 →") {
-                                pendingTopicOpenOrNull(
-                                    published.sourceId, published.channelId, published.topicId,
-                                )?.let { target ->
-                                    pendingTopic = target
-                                    destination = ThreadDestination.Channels
-                                }
-                            },
-                        )
-                    },
-                )
+                    ThreadDestination.Channels -> ThreadChannelsPage(
+                        channelDependencies = channelDependencies,
+                        threadDependencies = threadDependencies,
+                        toastHost = readerToastHost,
+                        shellClass = shellClass,
+                        pendingOpen = pendingTopic,
+                        onPendingConsumed = { pendingTopic = null },
+                        pendingChannelOpen = pendingChannel,
+                        onPendingChannelConsumed = { pendingChannel = null },
+                        composeRequest = pendingCompose,
+                        onComposeRequestConsumed = { pendingCompose = false },
+                        refreshRequest = refreshTick,
+                        paneWidths = channelsPaneWidths,
+                        onPaneWidthsChange = onChannelsPaneWidthsChange,
+                        onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
+                        onOpenProfile = openProfile?.let { open -> { s, u -> open(s, u) } },
+                        onTopicPublished = { published ->
+                            toastId += 1
+                            toast = ThreadToastMessage(
+                                text = "发布成功",
+                                tone = ThreadToastTone.Success,
+                                id = toastId,
+                                action = ThreadToastAction("查看帖子 →") {
+                                    pendingTopicOpenOrNull(
+                                        published.sourceId, published.channelId, published.topicId,
+                                    )?.let { target ->
+                                        pendingTopic = target
+                                        destination = ThreadDestination.Channels
+                                    }
+                                },
+                            )
+                        },
+                    )
 
-                ThreadDestination.Feed -> ThreadFeedPage(
-                    feedDependencies = feedDependencies,
-                    threadDependencies = threadDependencies,
-                    toastHost = readerToastHost,
-                    shellClass = shellClass,
-                    refreshRequest = refreshTick,
-                )
+                    ThreadDestination.Feed -> ThreadFeedPage(
+                        feedDependencies = feedDependencies,
+                        threadDependencies = threadDependencies,
+                        toastHost = readerToastHost,
+                        shellClass = shellClass,
+                        refreshRequest = refreshTick,
+                    )
 
-                ThreadDestination.Library -> ThreadLibraryPage(
-                    dependencies = libraryDependencies,
-                    refreshRequest = refreshTick,
-                )
+                    ThreadDestination.Library -> ThreadLibraryPage(
+                        dependencies = libraryDependencies,
+                        refreshRequest = refreshTick,
+                    )
 
-                ThreadDestination.Inbox -> ThreadInboxPage(
-                    dependencies = inboxDependencies,
-                    refreshRequest = refreshTick,
-                )
+                    ThreadDestination.Inbox -> ThreadInboxPage(
+                        dependencies = inboxDependencies,
+                        refreshRequest = refreshTick,
+                    )
 
-                ThreadDestination.Chat -> ThreadChatPage(
-                    dependencies = chatDependencies,
-                    refreshRequest = refreshTick,
-                )
+                    ThreadDestination.Chat -> ThreadChatPage(
+                        dependencies = chatDependencies,
+                        refreshRequest = refreshTick,
+                    )
 
-                ThreadDestination.Settings -> ThreadSettingsPage(
-                    dependencies = settings,
-                    connectivityState = connectivityState,
-                    onRetryConnectivity = {
-                        connectivityRepository?.let { repository ->
-                            scope.launch { repository.checkNow() }
-                        }
-                    },
-                )
+                    ThreadDestination.Settings -> ThreadSettingsPage(
+                        dependencies = settings,
+                        connectivityState = connectivityState,
+                        onRetryConnectivity = {
+                            connectivityRepository?.let { repository ->
+                                scope.launch { repository.checkNow() }
+                            }
+                        },
+                    )
+                }
             }
         }
         ThreadImageViewerHost(state = imageViewer, onShare = onShareImage)
@@ -513,7 +673,7 @@ fun ThreadWorkspace(
             surface = surface,
             onDismiss = { surface = null },
             loginDependencies = loginDependencies,
-            sourcesDependencies = sourcesDependencies,
+            sourcesDependencies = sourcesWithLogin,
             searchDependencies = search,
             profileLoader = profileLoader,
             profileSourceId = profile.sourceId,
@@ -534,10 +694,25 @@ fun ThreadWorkspace(
             },
             onCloseTag = { surface = null },
         )
+        onboardingState?.let { state ->
+            AuthOnboardingSheet(state = state, onEvent = onboardingStore::dispatch)
+        }
+        updateDependencies?.let { deps ->
+            ai.saniou.thread.feature.update.UpdateSheetHost(
+                dependencies = deps,
+                currentVersion = settingsDependencies.currentVersion,
+                open = updateSheetOpen,
+                onDismiss = { updateSheetOpen = false },
+                onOpenReleasePage = { url ->
+                    if (url.isNotBlank()) runCatching { settingsUriHandler.openUri(url) }
+                },
+            )
+        }
         // The toast is the last layer of the workspace so it is never covered by a
         // surface. Both its alignment and the compact lift live in the toast host itself.
         WorkspaceToast(message = toast, shellClass = rootShellClass, onDismiss = { toast = null })
-        ThreadToastHost(state = readerToastHost)
+        WorkspaceToast(message = readerToast, shellClass = rootShellClass, onDismiss = { readerToast = null })
+        }
         }
         }
         }

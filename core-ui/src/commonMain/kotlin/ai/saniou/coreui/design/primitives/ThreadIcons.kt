@@ -8,6 +8,9 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ThumbUp as ThumbUpFilledIcon
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -15,6 +18,8 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
@@ -81,6 +86,18 @@ enum class ThreadIconName(val vector: ImageVector) {
 
     /** Share the opened image through the platform sheet. */
     Share(Icons.Outlined.Share),
+
+    /** Hot/popular marker on a topic row (来源自己的 hotLabel). */
+    Hot(Icons.Outlined.LocalFireDepartment),
+
+    /** Pinned board/topic marker. */
+    Pin(Icons.Outlined.PushPin),
+
+    ChevronLeft(Icons.Outlined.ChevronLeft),
+    ChevronRight(Icons.Outlined.ChevronRight),
+
+    /** Saved-for-later clock. */
+    Clock(Icons.Outlined.Schedule),
 }
 
 /**

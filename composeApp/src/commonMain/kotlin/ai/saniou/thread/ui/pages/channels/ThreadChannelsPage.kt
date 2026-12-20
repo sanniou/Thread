@@ -1,7 +1,7 @@
 package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.primitives.ThreadEmpty
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.coreui.design.primitives.ThreadToastSink
 import ai.saniou.thread.feature.channels.ChannelBatchSignSheet
 import ai.saniou.thread.feature.channels.ChannelCatalogPhase
 import ai.saniou.thread.feature.channels.ChannelDetailSheet
@@ -143,11 +143,14 @@ fun ThreadChannelsPage(
     channelDependencies: ChannelDependencies,
     threadDependencies: ThreadDependencies,
     /** Workspace toast host handed to the reader store, so its Notify effects are painted. */
-    toastHost: ThreadToastHostState? = null,
+    toastHost: ThreadToastSink? = null,
     shellClass: ThreadShellClass,
     modifier: Modifier = Modifier,
     pendingOpen: PendingTopicOpen? = null,
     onPendingConsumed: () -> Unit = {},
+    /** A board another page asked to open (search channel hit). */
+    pendingChannelOpen: PendingChannelOpen? = null,
+    onPendingChannelConsumed: () -> Unit = {},
     paneWidths: ThreadChannelsPaneWidths = ThreadChannelsPaneWidths(),
     onPaneWidthsChange: (ThreadChannelsPaneWidths) -> Unit = {},
     onOpenSearch: (() -> Unit)? = null,
@@ -176,6 +179,7 @@ fun ThreadChannelsPage(
     val state by store.state.collectAsState()
     val selection = remember { ThreadChannelsSelection() }
     val currentOnPendingConsumed by rememberUpdatedState(onPendingConsumed)
+    val currentOnPendingChannelConsumed by rememberUpdatedState(onPendingChannelConsumed)
 
     // A catalog refresh that drops the selected channel must not keep a dead selection.
     LaunchedEffect(state.groups) {
@@ -264,6 +268,37 @@ fun ThreadChannelsPage(
     val selectChannel: (String) -> Unit = { channelId ->
         selection.selectChannel(channelId)
         store.dispatch(ChannelEvent.SelectChannel(channelId))
+    }
+
+    // One-shot board request from Search: select the source, wait for the catalog when the
+    // board is not there yet, then select the channel and let the normal topic read start.
+    LaunchedEffect(
+        pendingChannelOpen,
+        state.sources,
+        state.selectedSourceId,
+        state.catalogPhase,
+        state.selectedChannelId,
+    ) {
+        val pending = pendingChannelOpen ?: return@LaunchedEffect
+        if (state.sources.isEmpty()) return@LaunchedEffect
+        if (state.sources.none { it.id == pending.sourceId }) {
+            currentOnPendingChannelConsumed()
+            return@LaunchedEffect
+        }
+        if (state.selectedSourceId != pending.sourceId) {
+            store.dispatch(ChannelEvent.SelectSource(pending.sourceId))
+            return@LaunchedEffect
+        }
+        if (state.selectedChannelId != pending.channelId) {
+            if (state.channel(pending.channelId) == null &&
+                (state.catalogPhase == ChannelCatalogPhase.Loading ||
+                    state.catalogPhase == ChannelCatalogPhase.Refreshing)
+            ) {
+                return@LaunchedEffect
+            }
+            selectChannel(pending.channelId)
+        }
+        currentOnPendingChannelConsumed()
     }
     val selectTopic: (String) -> Unit = { topicId -> selection.selectTopic(topicId) }
     // While the reader is open the board label must come from the selection. Falling back

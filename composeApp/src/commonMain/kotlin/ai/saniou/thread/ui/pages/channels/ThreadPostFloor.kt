@@ -339,7 +339,8 @@ private fun FloorAction(
             .semantics { this.contentDescription = contentDescription }
             .padding(horizontal = spacing.s8, vertical = spacing.s2),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s4),
+        // 8dp between 44dp hit targets keeps neighbouring actions from touching.
+        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
         ThreadIcon(name = icon, size = ThreadLayout.iconSmall, tint = tint)
         if (label != null) {

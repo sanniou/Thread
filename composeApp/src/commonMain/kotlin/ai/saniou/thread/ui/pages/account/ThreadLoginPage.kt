@@ -92,7 +92,7 @@ class ThreadLoginDependencies(
     val accountRepository: AccountRepository,
     val connectorRegistry: ConnectorRegistry,
     val sourceRepository: SourceRepository,
-    val preferredSourceId: String? = null,
+    var preferredSourceId: String? = null,
     val registrationUrlFor: (sourceId: String) -> String? = { null },
     val onLoggedIn: (Account) -> Unit = {},
 )

@@ -106,6 +106,10 @@ class ThreadSettingsDependencies(
     val mediaDownloads: ai.saniou.thread.feature.media.downloads.MediaDownloadQueue? = null,
     /** Per-category notification switches; null keeps the section honest and read-only. */
     val notificationPreferencesRepository: NotificationPreferencesRepository? = null,
+    /** Installed version shown in 关于; empty omits the line. */
+    val currentVersion: String = "",
+    /** Opens the real release-check sheet; null hides the 检查更新 action. */
+    val onOpenUpdate: (() -> Unit)? = null,
 )
 
 private enum class SettingsSection(val label: String, val icon: ThreadIconName) {
@@ -304,7 +308,10 @@ private fun SettingsPanelContent(
                     ModerationPanel(support = support)
                 }
                 SettingsSection.Extensions -> ExtensionsPanel(dependencies.sources.orEmpty())
-                SettingsSection.About -> AboutPanel()
+                SettingsSection.About -> AboutPanel(
+                    currentVersion = dependencies.currentVersion,
+                    onCheckUpdate = dependencies.onOpenUpdate,
+                )
             }
         }
     }
