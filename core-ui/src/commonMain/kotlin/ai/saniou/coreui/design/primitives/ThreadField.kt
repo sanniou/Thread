@@ -95,6 +95,11 @@ fun ThreadField(
      * focusing the outer column would not move the caret.
      */
     fieldFocusRequester: FocusRequester? = null,
+    /**
+     * Modifier on the editable node itself (test tag, key handlers). The [modifier] above
+     * wraps label + field + supporting text, so a tag there would not carry the text action.
+     */
+    fieldModifier: Modifier = Modifier,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -123,7 +128,7 @@ fun ThreadField(
         else -> colors.hairline
     }
     val textColor = if (enabled) colors.ink else colors.inkDisabled
-    val fieldModifier = Modifier
+    val fieldBoxModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = if (multiline) ThreadLayout.multilineFieldMin else ThreadLayout.minTouchTarget)
         .threadFocusRing(keyboardFocus, radii.md, colors.focusRing)
@@ -149,7 +154,7 @@ fun ThreadField(
                 ),
             )
         }
-        Box(modifier = fieldModifier) {
+        Box(modifier = fieldBoxModifier) {
             Row(
                 verticalAlignment = if (multiline) Alignment.Top else Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s8),
@@ -173,6 +178,7 @@ fun ThreadField(
                         onValueChange = onValueChange,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(fieldModifier)
                             .then(
                                 if (fieldFocusRequester == null) {
                                     Modifier

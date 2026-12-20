@@ -34,7 +34,10 @@ import ai.saniou.thread.feature.auth.AuthOnboardingSheet
 import ai.saniou.thread.feature.auth.AuthOnboardingStore
 import ai.saniou.thread.feature.crash.CrashBoundary
 import ai.saniou.thread.feature.crash.CrashStateHolder
+import ai.saniou.thread.feature.intake.ClipboardIntakeEvent
+import ai.saniou.thread.feature.intake.ClipboardIntakeStore
 import ai.saniou.thread.feature.library.LibraryDependencies
+import ai.saniou.thread.feature.links.LinkPolicyController
 import ai.saniou.thread.feature.library.LibraryItem
 import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.feature.wiring.DomainLibraryDependencies
@@ -68,6 +71,9 @@ import ai.saniou.thread.ui.pages.profile.ThreadModerationSupport
 import ai.saniou.thread.ui.pages.profile.ThreadProfilePage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
 import ai.saniou.thread.ui.pages.settings.threadAccountSecurityOpener
+import ai.saniou.thread.ui.pages.intake.ClipboardIntakeEffect
+import ai.saniou.thread.ui.pages.intake.ClipboardOfferCard
+import ai.saniou.thread.ui.pages.intake.rememberClipboardReader
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.feature.shell.WorkbenchShortcuts
 import ai.saniou.thread.ui.shell.ThreadOfflineBanner
@@ -101,6 +107,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
@@ -175,6 +182,17 @@ fun ThreadWorkspace(
     onboardingDependencies: AuthOnboardingDependencies? = null,
     /** Release-check dependencies for the update sheet; null hides the 检查更新 entry. */
     updateDependencies: ai.saniou.thread.feature.update.UpdateDependencies? = null,
+    /**
+     * Persisted store backing the link policy and the clipboard intake (suppression list).
+     * Null turns both off so test hosts never touch the system clipboard and keep the
+     * legacy direct `LocalUriHandler` opens.
+     */
+    settingsRepository: ai.saniou.thread.domain.repository.SettingsRepository? = null,
+    /**
+     * Explicit link-policy controller (tests / a host that owns its own policy). Null
+     * builds one from [settingsRepository] when that is present.
+     */
+    linkPolicyController: LinkPolicyController? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     // One holder for the whole app: the desktop window handler reports into it and the
@@ -250,6 +268,48 @@ fun ThreadWorkspace(
     }
     var pendingCompose by remember { mutableStateOf(false) }
     var updateSheetOpen by remember { mutableStateOf(false) }
+    val settingsUriHandler = LocalUriHandler.current
+    // Outbound-link policy: the controller classifies, asks and remembers; the shell turns
+    // its in-app answer into the browser overlay.
+    val policy = remember(linkPolicyController, settingsRepository, scope) {
+        linkPolicyController ?: settingsRepository?.let { repository ->
+            LinkPolicyController(
+                settings = repository,
+                scope = scope,
+                openExternal = { url -> runCatching { settingsUriHandler.openUri(url) } },
+            )
+        }
+    }
+    LaunchedEffect(policy) { policy?.start() }
+    val inAppRequest = policy?.inAppRequest?.collectAsState()?.value
+    LaunchedEffect(inAppRequest) {
+        val url = inAppRequest ?: return@LaunchedEffect
+        surface = WorkspaceSurface.Browser(url)
+        policy?.consumeInAppRequest()
+    }
+    val openOutbound: (String) -> Unit = { url ->
+        if (policy != null) {
+            policy.request(url)
+        } else {
+            runCatching { settingsUriHandler.openUri(url) }
+        }
+    }
+    // Clipboard intake: reads the clipboard on launch and on focus regain, offers the link
+    // as a non-blocking corner card. Null repository keeps the effect off (tests).
+    val clipboardStore = remember(settingsRepository, scope) {
+        settingsRepository?.let { ClipboardIntakeStore(it, scope) }
+    }
+    LaunchedEffect(clipboardStore) { clipboardStore?.start() }
+    val clipboardState = clipboardStore?.state?.collectAsState()?.value
+    val clipboardIntakeEnabled = appearance?.clipboardIntakeEnabled ?: true
+    val clipboardReader = rememberClipboardReader()
+    if (clipboardStore != null) {
+        ClipboardIntakeEffect(
+            enabled = clipboardIntakeEnabled,
+            onLink = { url -> clipboardStore.dispatch(ClipboardIntakeEvent.Offer(url)) },
+            read = clipboardReader,
+        )
+    }
     val imageViewer = remember { ThreadImageViewerState() }
     // Reader Notify effects (已复制 / 举报失败) share the design toast layer instead of
     // a second components host: one toast stack for the whole workspace.
@@ -331,7 +391,6 @@ fun ThreadWorkspace(
         }
     }
     // The settings page's browser entry and account-security callback share this repository.
-    val settingsUriHandler = LocalUriHandler.current
     val settingsSources = sourceRepository
     val availableSources by remember(settingsSources) {
         settingsSources?.observeAvailableSources() ?: flowOf(null)
@@ -364,7 +423,7 @@ fun ThreadWorkspace(
     val settings = remember(
         settingsDependencies, loginDependencies, sourcesDependencies, search, profileLoader,
         settingsSources, availableSources, settingsUriHandler, moderationSupport, openProfile,
-        settingsDependencies.mediaDownloads, updateDependencies,
+        settingsDependencies.mediaDownloads, updateDependencies, policy,
     ) {
         ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
@@ -384,7 +443,7 @@ fun ThreadWorkspace(
             onOpenAccountSecurity = settingsDependencies.onOpenAccountSecurity
                 ?: threadAccountSecurityOpener(
                     sources = settingsSources,
-                    openUri = settingsUriHandler::openUri,
+                    openUri = openOutbound,
                 ),
             settingsStore = settingsDependencies.settingsStore,
             settingsPort = settingsDependencies.settingsPort,
@@ -675,6 +734,7 @@ fun ThreadWorkspace(
 
                     ThreadDestination.Settings -> ThreadSettingsPage(
                         dependencies = settings,
+                        onOpenUri = policy?.let { controller -> controller::request },
                         connectivityState = connectivityState,
                         onRetryConnectivity = {
                             connectivityRepository?.let { repository ->
@@ -710,6 +770,8 @@ fun ThreadWorkspace(
                 surface = null
             },
             onCloseTag = { surface = null },
+            onOpenExternal = { url -> if (url.isNotBlank()) runCatching { settingsUriHandler.openUri(url) } },
+            onOpenUri = policy?.let { controller -> controller::request },
         )
         onboardingState?.let { state ->
             AuthOnboardingSheet(state = state, onEvent = onboardingStore::dispatch)
@@ -721,9 +783,39 @@ fun ThreadWorkspace(
                 open = updateSheetOpen,
                 onDismiss = { updateSheetOpen = false },
                 onOpenReleasePage = { url ->
-                    if (url.isNotBlank()) runCatching { settingsUriHandler.openUri(url) }
+                    if (url.isNotBlank()) openOutbound(url)
                 },
             )
+        }
+        ThreadLinkPolicyHost(controller = policy)
+        // The clipboard offer is a non-blocking corner card, never a sheet: it must not
+        // steal focus from what the reader is doing. 打开 goes through the link policy so a
+        // risky link still asks before it leaves the app.
+        val offer = clipboardState?.offer
+        val store = clipboardStore
+        if (offer != null && store != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = ThreadTheme.spacing.s16,
+                        bottom = if (rootShellClass == ThreadShellClass.Compact) {
+                            ThreadTheme.spacing.s16 + ThreadLayout.bottomBarHeight
+                        } else {
+                            ThreadTheme.spacing.s16
+                        },
+                    ),
+            ) {
+                ClipboardOfferCard(
+                    offer = offer,
+                    onOpen = {
+                        store.dispatch(ClipboardIntakeEvent.Accept)
+                        openOutbound(offer.url)
+                    },
+                    onDismiss = { store.dispatch(ClipboardIntakeEvent.Dismiss) },
+                    onSuppress = { store.dispatch(ClipboardIntakeEvent.SuppressCurrent) },
+                )
+            }
         }
         // The toast is the last layer of the workspace so it is never covered by a
         // surface. Both its alignment and the compact lift live in the toast host itself.

@@ -582,6 +582,7 @@ fun ThreadApp(
                             onCopy = clipboard::copyText,
                         )
                     },
+                    settingsRepository = repositories.settingsRepository,
                 )
             }
         }

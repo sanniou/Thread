@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Reply
 import androidx.compose.material.icons.outlined.RssFeed
@@ -98,6 +99,9 @@ enum class ThreadIconName(val vector: ImageVector) {
 
     /** Saved-for-later clock. */
     Clock(Icons.Outlined.Schedule),
+
+    /** Hand the current page to the system browser. */
+    OpenInNew(Icons.AutoMirrored.Outlined.OpenInNew),
 }
 
 /**

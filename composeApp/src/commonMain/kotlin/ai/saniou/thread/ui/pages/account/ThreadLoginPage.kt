@@ -116,6 +116,11 @@ fun ThreadLoginPage(
     modifier: Modifier = Modifier,
     /** Leaves the login surface without signing in; the shell passes its overlay dismiss. */
     onClose: () -> Unit = {},
+    /**
+     * Outbound-link opener supplied by the host (the workspace link policy). Null falls
+     * back to the platform handler directly, which is what page-level tests use.
+     */
+    onOpenUri: ((String) -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -293,7 +298,7 @@ fun ThreadLoginPage(
             onRegister = {
                 val url = sourceId?.let { dependencies.registrationUrlFor(it) }
                 if (url != null) {
-                    uriHandler.openUri(url)
+                    if (onOpenUri != null) onOpenUri(url) else uriHandler.openUri(url)
                 } else {
                     notify("注册需要在站点网页完成；当前来源没有提供注册地址。")
                 }

@@ -283,6 +283,11 @@ object SettingsAppearanceMapper {
         enabled: Boolean,
     ): AppearancePreferences = preferences.copy(panguSpacing = enabled)
 
+    fun withClipboardIntakeEnabled(
+        preferences: AppearancePreferences,
+        enabled: Boolean,
+    ): AppearancePreferences = preferences.copy(clipboardIntakeEnabled = enabled)
+
     fun withNestedTreeDefaultExpanded(
         preferences: AppearancePreferences,
         expanded: Boolean,

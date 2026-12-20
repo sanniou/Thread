@@ -88,6 +88,8 @@ data class AppearancePreferences(
     val nestedTreeAutoLoad: Boolean = true,
     val shortcutOverrides: Map<String, String> = emptyMap(),
     val windowOpacityPercent: Int = 100,
+    /** Offer a link found on the clipboard; off stops the intake reading it at all. */
+    val clipboardIntakeEnabled: Boolean = true,
 ) {
     init {
         require(fontScale in 0.85f..1.4f)

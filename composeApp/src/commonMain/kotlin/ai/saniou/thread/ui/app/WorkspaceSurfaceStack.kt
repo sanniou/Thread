@@ -9,6 +9,7 @@ import ai.saniou.thread.ui.pages.search.ThreadSearchPage
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesPage
 import ai.saniou.thread.ui.pages.tag.ThreadTagPage
+import ai.saniou.thread.ui.pages.browser.ThreadBrowserPage
 import ai.saniou.thread.feature.feed.FeedDependencies
 import ai.saniou.thread.feature.feed.FeedItem
 import ai.saniou.thread.feature.feed.ThreadTagTarget
@@ -48,6 +49,10 @@ internal fun WorkspaceSurfaceStack(
     /** 标签页里点一行就开话题；宿主负责关 overlay 并切到 Channels。 */
     onOpenTagTopic: (String, FeedItem) -> Unit = { _, _ -> },
     onCloseTag: () -> Unit = {},
+    /** Browser overlay hands its URL to the OS; null keeps the page's own best effort. */
+    onOpenExternal: ((String) -> Unit)? = null,
+    /** Outbound-link policy opener for pages that leave the app (login registration). */
+    onOpenUri: ((String) -> Unit)? = null,
 ) {
     val open = surface ?: return
     // Every surface fills the window, so there is no visible scrim strip to click: the
@@ -70,7 +75,7 @@ internal fun WorkspaceSurfaceStack(
         ) {
             when (open) {
                 WorkspaceSurface.Login -> loginDependencies?.let {
-                    ThreadLoginPage(dependencies = it, onClose = onDismiss)
+                    ThreadLoginPage(dependencies = it, onClose = onDismiss, onOpenUri = onOpenUri)
                 }
 
                 WorkspaceSurface.Sources -> sourcesDependencies?.let {
@@ -90,6 +95,12 @@ internal fun WorkspaceSurfaceStack(
                         onChooseAccount = onChooseProfileAccount,
                     )
                 }
+
+                is WorkspaceSurface.Browser -> ThreadBrowserPage(
+                    initialUrl = open.url,
+                    onOpenExternal = { url -> onOpenExternal?.invoke(url) },
+                    onClose = onDismiss,
+                )
 
                 WorkspaceSurface.Tag -> {
                     val target = tagTarget

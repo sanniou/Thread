@@ -181,6 +181,11 @@ fun ThreadSettingsPage(
     /** Live probe state; null keeps 离线模式 honest about having no probe. */
     connectivityState: ConnectivityState? = null,
     onRetryConnectivity: () -> Unit = {},
+    /**
+     * Outbound-link opener supplied by the host (the workspace link policy). Null falls
+     * back to the platform handler directly, which is what page-level tests use.
+     */
+    onOpenUri: ((String) -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -216,6 +221,16 @@ fun ThreadSettingsPage(
     val experimentalState by (dependencies.experimentalStore?.state ?: emptyExperimental)
         .collectAsState()
     val uriHandler = LocalUriHandler.current
+    val openUri: (String) -> Unit = { url ->
+        val host = onOpenUri
+        if (host != null) {
+            host(url)
+        } else {
+            runCatching { uriHandler.openUri(url) }.onFailure { error ->
+                dependencies.settingsStore?.dispatch(SettingsEvent.ExternalOpenFailed(error.message))
+            }
+        }
+    }
     var showLicenses by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
 
@@ -261,13 +276,7 @@ fun ThreadSettingsPage(
                     settingsState = settingsState,
                     experimentalState = experimentalState,
                     onSettingsEvent = dependencies.settingsStore?.let { store -> store::dispatch },
-                    onOpenUri = { url ->
-                        runCatching { uriHandler.openUri(url) }.onFailure { error ->
-                            dependencies.settingsStore?.dispatch(
-                                SettingsEvent.ExternalOpenFailed(error.message),
-                            )
-                        }
-                    },
+                    onOpenUri = openUri,
                     onOpenLicenses = { showLicenses = true },
                     onOpenDiagnostics = { showDiagnostics = true },
                     connectivityState = connectivityState,
@@ -309,13 +318,7 @@ fun ThreadSettingsPage(
                     settingsState = settingsState,
                     experimentalState = experimentalState,
                     onSettingsEvent = dependencies.settingsStore?.let { store -> store::dispatch },
-                    onOpenUri = { url ->
-                        runCatching { uriHandler.openUri(url) }.onFailure { error ->
-                            dependencies.settingsStore?.dispatch(
-                                SettingsEvent.ExternalOpenFailed(error.message),
-                            )
-                        }
-                    },
+                    onOpenUri = openUri,
                     onOpenLicenses = { showLicenses = true },
                     onOpenDiagnostics = { showDiagnostics = true },
                     connectivityState = connectivityState,
@@ -335,13 +338,7 @@ fun ThreadSettingsPage(
     }
     if (showLicenses) {
         SettingsLicensesSheet(
-            onOpen = { url ->
-                runCatching { uriHandler.openUri(url) }.onFailure { error ->
-                    dependencies.settingsStore?.dispatch(
-                        SettingsEvent.ExternalOpenFailed(error.message),
-                    )
-                }
-            },
+            onOpen = openUri,
             onDismiss = { showLicenses = false },
         )
     }
@@ -889,6 +886,12 @@ private fun GeneralPanel(prefs: AppearancePreferences, save: (AppearancePreferen
         description = "关闭后正文只显示文字",
         checked = prefs.showPostImages,
         onCheckedChange = { on -> save(prefs.copy(showPostImages = on)) },
+    )
+    ToggleRow(
+        title = "剪贴板链接提示",
+        description = "启动或切回窗口时提示剪贴板中的链接",
+        checked = prefs.clipboardIntakeEnabled,
+        onCheckedChange = { on -> save(prefs.copy(clipboardIntakeEnabled = on)) },
     )
 }
 
