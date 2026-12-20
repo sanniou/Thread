@@ -54,6 +54,14 @@ import ai.saniou.thread.feature.block.BlockedRowPlaceholder
 import ai.saniou.thread.feature.block.LocalBlockHideMode
 import ai.saniou.thread.feature.block.rowBlockReveal
 
+internal fun PostBadgeTone.toBadgeTone(): ThreadBadgeTone = when (this) {
+    PostBadgeTone.Neutral -> ThreadBadgeTone.Neutral
+    PostBadgeTone.Accent -> ThreadBadgeTone.Accent
+    PostBadgeTone.Warn -> ThreadBadgeTone.Warn
+    PostBadgeTone.Ok -> ThreadBadgeTone.Ok
+    PostBadgeTone.Danger -> ThreadBadgeTone.Danger
+    PostBadgeTone.Source -> ThreadBadgeTone.Source
+}
 
 @Composable
 internal fun PostHeader(
