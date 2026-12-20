@@ -3,6 +3,7 @@ package ai.saniou.thread.ui.shell
 import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.settings.NavigationLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -44,6 +45,21 @@ enum class ThreadDestination(val label: String, val icon: ThreadIconName) {
             Library,
             Inbox,
         )
+
+        /**
+         * The primary destinations in the reader's persisted order.
+         *
+         * `AppearancePreferences.navOrder` stores the stable ids of the old
+         * `WorkbenchDestination` (`home`, `channels`, …); this enum shares those
+         * names, so the same list orders the rail. Unknown ids are dropped and
+         * missing ones are appended, so a retired id can never hide a destination.
+         */
+        fun orderedPrimary(order: List<String>): List<ThreadDestination> {
+            val chosen = order.mapNotNull { id ->
+                primaryShortcutDestinations.firstOrNull { it.name.equals(id, ignoreCase = true) }
+            }.distinct()
+            return chosen + primaryShortcutDestinations.filterNot { it in chosen }
+        }
     }
 }
 
@@ -95,6 +111,10 @@ fun ThreadShell(
     accountName: String = "Thread",
     titleBarModifier: Modifier = Modifier,
     windowActions: ThreadWindowActions? = null,
+    /** 外观 ▸ 导航布局: AUTO follows the window class, the other two force one bar. */
+    navLayout: NavigationLayout = NavigationLayout.AUTO,
+    /** 外观 ▸ 导航顺序: the primary destinations in the reader's order. */
+    primaryDestinations: List<ThreadDestination> = ThreadDestination.primaryShortcutDestinations,
     /** Optional strip under the title bar (the offline banner); null paints nothing. */
     banner: (@Composable () -> Unit)? = null,
     content: @Composable (ThreadShellClass) -> Unit,
@@ -107,6 +127,11 @@ fun ThreadShell(
             .testTag(ThreadShellTestTags.Shell),
     ) {
         val shellClass = classifyThreadShell(maxWidth)
+        val bottomNavigation = when (navLayout) {
+            NavigationLayout.AUTO -> shellClass.bottomNavigation
+            NavigationLayout.RAIL -> false
+            NavigationLayout.BOTTOM_BAR -> true
+        }
         val windowShape = RoundedCornerShape(ThreadLayout.paneRadius)
         Box(
             modifier = Modifier
@@ -136,24 +161,26 @@ fun ThreadShell(
                 HorizontalHairline()
                 banner?.invoke()
                 Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    if (!shellClass.bottomNavigation) {
+                    if (!bottomNavigation) {
                         DestinationRail(
                             destination = destination,
                             onDestinationChange = onDestinationChange,
                             unreadBadges = unreadBadges,
                             accountName = accountName,
+                            destinations = primaryDestinations,
                         )
                         VerticalHairline()
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) { content(shellClass) }
                 }
-                if (shellClass.bottomNavigation) {
+                if (bottomNavigation) {
                     HorizontalHairline()
                     DestinationBottomBar(
                         destination = destination,
                         onDestinationChange = onDestinationChange,
                         unreadBadges = unreadBadges,
                         accountName = accountName,
+                        destinations = primaryDestinations,
                     )
                 }
             }

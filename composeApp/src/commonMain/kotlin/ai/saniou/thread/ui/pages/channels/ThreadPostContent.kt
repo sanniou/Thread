@@ -1,5 +1,6 @@
 package ai.saniou.thread.ui.pages.channels
 
+import ai.saniou.coreui.components.content.LocalBodyDisplay
 import ai.saniou.coreui.design.primitives.ThreadChip
 import ai.saniou.coreui.design.primitives.ThreadChipVariant
 import ai.saniou.coreui.design.tokens.ThreadTheme
@@ -73,14 +74,25 @@ internal fun PostContent(
     ) {
         post.quote?.let { QuoteBlock(it) }
         // `post.id` lets the grid hand the viewer the thread-wide list at the right index.
-        PostImages(
-            images = post.images.filter { it.kind == MediaKind.Image },
-            postId = post.id,
-        )
+        val display = LocalBodyDisplay.current
+        if (display.showImages) {
+            PostImages(
+                images = post.images.filter { it.kind == MediaKind.Image },
+                postId = post.id,
+            )
+        }
         post.poll?.let {
             PollCard(postId = post.id, poll = it, canVote = canVotePoll, onEvent = onEvent)
         }
-        PostAttachments(media = post.media.filter { it.kind != MediaKind.Image })
+        val attachments = post.media.filter { it.kind != MediaKind.Image }
+        if (display.showVideo) {
+            PostAttachments(media = attachments)
+        } else if (attachments.isNotEmpty()) {
+            HiddenMediaNote(
+                text = "视频/音频附件已隐藏",
+                testTag = "post-attachments-hidden",
+            )
+        }
     }
 }
 
@@ -412,6 +424,20 @@ private fun PollKindGlyph() {
             }
         }
     }
+}
+
+/**
+ * A hidden media surface still says what was hidden instead of silently vanishing:
+ * the reader set 阅读 ▸ 图片/视频, and the floor's layout must not pretend the post
+ * had no attachment.
+ */
+@Composable
+private fun HiddenMediaNote(text: String, testTag: String) {
+    BasicText(
+        text = text,
+        style = ThreadTheme.typography.meta.copy(color = ThreadTheme.colors.inkMuted),
+        modifier = Modifier.testTag(testTag),
+    )
 }
 
 /** Video/audio attachments: a row with the kind and the source's own description. */

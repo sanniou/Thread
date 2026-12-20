@@ -67,6 +67,7 @@ internal fun DestinationRail(
     onDestinationChange: (ThreadDestination) -> Unit,
     unreadBadges: Map<ThreadDestination, Int>,
     accountName: String,
+    destinations: List<ThreadDestination> = ThreadPrimaryDestinations,
 ) {
     val spacing = ThreadTheme.spacing
     Column(
@@ -79,7 +80,7 @@ internal fun DestinationRail(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
-        ThreadPrimaryDestinations.forEach { item ->
+        destinations.forEach { item ->
             RailItem(
                 destination = item,
                 selected = item == destination,
@@ -233,6 +234,7 @@ internal fun DestinationBottomBar(
     onDestinationChange: (ThreadDestination) -> Unit,
     unreadBadges: Map<ThreadDestination, Int>,
     accountName: String,
+    destinations: List<ThreadDestination> = ThreadPrimaryDestinations,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -247,7 +249,7 @@ internal fun DestinationBottomBar(
             .padding(vertical = spacing.s4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThreadPrimaryDestinations.forEach { item ->
+        destinations.forEach { item ->
             val selected = item == destination
             val unread = unreadBadges[item] ?: 0
             Column(

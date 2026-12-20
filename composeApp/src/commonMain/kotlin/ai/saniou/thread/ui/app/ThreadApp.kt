@@ -6,6 +6,8 @@ import ai.saniou.coreui.design.tokens.LocalThreadReadingLineHeight
 import ai.saniou.coreui.design.tokens.LocalThreadReadingWidth
 import ai.saniou.coreui.design.tokens.LocalThreadShowPostImages
 import ai.saniou.coreui.design.tokens.ThreadDensity
+import ai.saniou.coreui.components.content.BodyDisplay
+import ai.saniou.coreui.components.content.LocalBodyDisplay
 import ai.saniou.coreui.components.theme.ThreadThemeStyle
 import ai.saniou.coreui.components.theme.ThreadThemeStyleStore
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
@@ -13,6 +15,8 @@ import ai.saniou.coreui.interaction.rememberThreadClipboard
 import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
+import ai.saniou.thread.domain.model.settings.NestedTreeDefault
+import ai.saniou.thread.domain.model.settings.PostEmojiSize
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.data.connectivity.DefaultConnectivityRepository
 import ai.saniou.thread.domain.model.connectivity.ConnectivityProbe
@@ -21,6 +25,8 @@ import ai.saniou.thread.feature.settings.SettingsAppearanceMapper
 import ai.saniou.thread.feature.settings.SettingsExperimentalStore
 import ai.saniou.thread.feature.settings.SettingsStore
 import ai.saniou.thread.feature.settings.nextThemeMode
+import ai.saniou.thread.feature.thread.LocalNestedTreePreferences
+import ai.saniou.thread.feature.thread.NestedTreePreferences
 import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
 import ai.saniou.thread.ui.pages.chat.SourceChatConnector
 import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
@@ -418,12 +424,44 @@ fun ThreadApp(
     // `ThreadTheme` and the reader pages consume them without every page signature
     // carrying fontScale / width / line height / image visibility. Until the document's
     // first frame lands, each local keeps the pre-preference rendering.
+    //
+    // 阅读 ▸ 正字法/链接预览/表情大小/图片/视频 and 树形话题 are the reader's own
+    // document, so they travel the same way: one provider above every rendered body
+    // instead of five parameters on each page.
+    val bodyDisplay = remember(
+        preferences?.panguSpacing,
+        preferences?.showLinkPreviews,
+        preferences?.postEmojiSize,
+        preferences?.showPostImages,
+        preferences?.showPostVideo,
+    ) {
+        BodyDisplay(
+            panguSpacing = preferences?.panguSpacing ?: false,
+            showLinkPreviews = preferences?.showLinkPreviews ?: true,
+            emojiSize = SettingsAppearanceMapper.emojiSize(
+                preferences?.postEmojiSize ?: PostEmojiSize.NORMAL,
+            ),
+            showImages = preferences?.showPostImages ?: true,
+            showVideo = preferences?.showPostVideo ?: true,
+        )
+    }
+    val nestedTreePreferences = remember(
+        preferences?.nestedTreeDefault,
+        preferences?.nestedTreeAutoLoad,
+    ) {
+        NestedTreePreferences(
+            defaultExpanded = preferences?.nestedTreeDefault == NestedTreeDefault.EXPANDED,
+            autoLoadChildren = preferences?.nestedTreeAutoLoad ?: true,
+        )
+    }
     CompositionLocalProvider(
         LocalThreadFontScale provides (preferences?.fontScale ?: 1f),
         LocalThreadDensity provides threadDensityOf(preferences?.density),
         LocalThreadReadingWidth provides preferences?.readerWidthDp?.dp,
         LocalThreadReadingLineHeight provides preferences?.readerLineHeight,
         LocalThreadShowPostImages provides (preferences?.showPostImages ?: true),
+        LocalBodyDisplay provides bodyDisplay,
+        LocalNestedTreePreferences provides nestedTreePreferences,
         LocalMediaFileService provides mediaFileService,
         LocalCustomFontPort provides customFontPort,
         LocalImageCompressor provides imageCompressor,
@@ -434,86 +472,86 @@ fun ThreadApp(
                 preferences?.windowOpacityPercent ?: 100,
             ),
         ) {
-        ThreadImageCdnProvider(repositories.settingsRepository) {
-        ThreadWorkspace(
-            channelDependencies = channelDependencies,
-            threadDependencies = threadDependencies,
-            feedDependencies = feedDependencies,
-            settingsDependencies = ThreadSettingsDependencies(
-                appearanceRepository = repositories.appearanceRepository,
-                settingsRepository = repositories.settingsRepository,
-                accountRepository = repositories.accountRepository,
-                mediaDownloads = mediaDownloads,
-                notificationPreferencesRepository = repositories.notificationPreferencesRepository,
-                currentVersion = ai.saniou.thread.feature.settings.ThreadBuildInfo.VERSION,
-                settingsStore = settingsStore,
-                settingsPort = settingsPort,
-                experimentalStore = experimentalStore,
-            ),
-            loginDependencies = ThreadLoginDependencies(
-                loginRepository = repositories.loginRepository,
-                accountRepository = repositories.accountRepository,
-                connectorRegistry = repositories.connectorRegistry,
-                sourceRepository = repositories.sourceRepository,
-            ),
-            searchDependencies = ThreadSearchDependencies(
-                connectors = searchConnectors,
-                // 搜索空态的 热门搜索 读本机查询历史；没有历史时该段不渲染。
-                searchHistory = repositories.searchHistoryRepository,
-            ),
-            profileLoader = profileLoader,
-            onboardingDependencies = remember(repositories) {
-                DomainAuthOnboardingDependencies(
-                    settingsRepository = repositories.settingsRepository,
+            ThreadImageCdnProvider(repositories.settingsRepository) {
+                ThreadWorkspace(
+                    channelDependencies = channelDependencies,
+                    threadDependencies = threadDependencies,
+                    feedDependencies = feedDependencies,
+                    settingsDependencies = ThreadSettingsDependencies(
+                        appearanceRepository = repositories.appearanceRepository,
+                        settingsRepository = repositories.settingsRepository,
+                        accountRepository = repositories.accountRepository,
+                        mediaDownloads = mediaDownloads,
+                        notificationPreferencesRepository = repositories.notificationPreferencesRepository,
+                        currentVersion = ai.saniou.thread.feature.settings.ThreadBuildInfo.VERSION,
+                        settingsStore = settingsStore,
+                        settingsPort = settingsPort,
+                        experimentalStore = experimentalStore,
+                    ),
+                    loginDependencies = ThreadLoginDependencies(
+                        loginRepository = repositories.loginRepository,
+                        accountRepository = repositories.accountRepository,
+                        connectorRegistry = repositories.connectorRegistry,
+                        sourceRepository = repositories.sourceRepository,
+                    ),
+                    searchDependencies = ThreadSearchDependencies(
+                        connectors = searchConnectors,
+                        // 搜索空态的 热门搜索 读本机查询历史；没有历史时该段不渲染。
+                        searchHistory = repositories.searchHistoryRepository,
+                    ),
+                    profileLoader = profileLoader,
+                    onboardingDependencies = remember(repositories) {
+                        DomainAuthOnboardingDependencies(
+                            settingsRepository = repositories.settingsRepository,
+                            sourceRepository = repositories.sourceRepository,
+                            accountRepository = repositories.accountRepository,
+                        )
+                    },
+                    sourcesDependencies = ThreadSourcesDependencies(
+                        sourceRepository = repositories.sourceRepository,
+                        accountRepository = repositories.accountRepository,
+                        connectorRegistry = repositories.connectorRegistry,
+                    ),
+                    historyRepository = repositories.historyRepository,
+                    inboxRepository = repositories.inboxRepository,
+                    inboxPagingRepository = inboxPagingRepository,
+                    readLaterRepository = repositories.readLaterRepository,
+                    postDraftRepository = postDraftRepository,
                     sourceRepository = repositories.sourceRepository,
-                    accountRepository = repositories.accountRepository,
+                    subscriptionRepository = repositories.subscriptionRepository,
+                    bookmarkRepository = repositories.bookmarkRepository,
+                    bookmarkQueryRepository = runCatching {
+                        di.direct.instance<ai.saniou.thread.domain.repository.BookmarkQueryRepository>()
+                    }.getOrNull(),
+                    readerRepository = repositories.readerRepository,
+                    chatConnectors = chatConnectors,
+                    connectivityRepository = connectivity,
+                    modifier = modifier,
+                    mode = effectiveMode,
+                    accent = accentHue,
+                    reducedMotion = reducedMotion,
+                    customFontFamily = customFontFamily,
+                    unreadBadges = threadRailUnreadBadges(unread, channelsUnread),
+                    titleBarModifier = titleBarModifier,
+                    windowActions = windowActions,
+                    channelsPaneWidths = channelsPaneWidths,
+                    onChannelsPaneWidthsChange = saveChannelsPaneWidths,
+                    // The persisted rebinds, so a chord changed in Settings really dispatches.
+                    shortcutOverrides = preferences?.shortcutOverrides.orEmpty(),
+                    onNewWindow = onNewWindow,
+                    onCycleTheme = cycleTheme,
+                    // Only a real platform sheet reaches the viewer. Passing the clipboard fallback
+                    // here would make the viewer claim 已打开分享 for a copy nobody can see.
+                    onShareImage = threadImageViewerShare(onShare),
+                    crashHolder = crashHolder,
+                    updateDependencies = repositories.updateRepository?.let { repo ->
+                        ai.saniou.thread.feature.update.DomainUpdateDependencies(
+                            repository = repo,
+                            onCopy = clipboard::copyText,
+                        )
+                    },
                 )
-            },
-            sourcesDependencies = ThreadSourcesDependencies(
-                sourceRepository = repositories.sourceRepository,
-                accountRepository = repositories.accountRepository,
-                connectorRegistry = repositories.connectorRegistry,
-            ),
-            historyRepository = repositories.historyRepository,
-            inboxRepository = repositories.inboxRepository,
-            inboxPagingRepository = inboxPagingRepository,
-            readLaterRepository = repositories.readLaterRepository,
-            postDraftRepository = postDraftRepository,
-            sourceRepository = repositories.sourceRepository,
-            subscriptionRepository = repositories.subscriptionRepository,
-            bookmarkRepository = repositories.bookmarkRepository,
-            bookmarkQueryRepository = runCatching {
-                di.direct.instance<ai.saniou.thread.domain.repository.BookmarkQueryRepository>()
-            }.getOrNull(),
-            readerRepository = repositories.readerRepository,
-            chatConnectors = chatConnectors,
-            connectivityRepository = connectivity,
-            modifier = modifier,
-            mode = effectiveMode,
-            accent = accentHue,
-            reducedMotion = reducedMotion,
-            customFontFamily = customFontFamily,
-            unreadBadges = threadRailUnreadBadges(unread, channelsUnread),
-            titleBarModifier = titleBarModifier,
-            windowActions = windowActions,
-            channelsPaneWidths = channelsPaneWidths,
-            onChannelsPaneWidthsChange = saveChannelsPaneWidths,
-            // The persisted rebinds, so a chord changed in Settings really dispatches.
-            shortcutOverrides = preferences?.shortcutOverrides.orEmpty(),
-            onNewWindow = onNewWindow,
-            onCycleTheme = cycleTheme,
-            // Only a real platform sheet reaches the viewer. Passing the clipboard fallback
-            // here would make the viewer claim 已打开分享 for a copy nobody can see.
-            onShareImage = threadImageViewerShare(onShare),
-            crashHolder = crashHolder,
-            updateDependencies = repositories.updateRepository?.let { repo ->
-                ai.saniou.thread.feature.update.DomainUpdateDependencies(
-                    repository = repo,
-                    onCopy = clipboard::copyText,
-                )
-            },
-        )
-        }
+            }
         }
     }
 }

@@ -4,6 +4,8 @@ import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingBodyStyle
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.coreui.components.content.BodyMarkup
+import ai.saniou.coreui.components.content.LocalBodyDisplay
+import ai.saniou.coreui.components.content.insertCjkLatinSpacing
 import ai.saniou.coreui.components.content.withQuoteRefs
 import ai.saniou.coreui.components.patterns.threadBodyLongPress
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,8 +45,10 @@ internal fun ThreadRichBody(
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val accent = colors.accent
-    val annotated: AnnotatedString = remember(source, onQuoteRef, accent) {
-        val parsed = BodyMarkup.parse(source)
+    val pangu = LocalBodyDisplay.current.panguSpacing
+    val annotated: AnnotatedString = remember(source, onQuoteRef, accent, pangu) {
+        val spaced = if (pangu) insertCjkLatinSpacing(source) else source
+        val parsed = BodyMarkup.parse(spaced)
         if (onQuoteRef == null) {
             parsed
         } else {

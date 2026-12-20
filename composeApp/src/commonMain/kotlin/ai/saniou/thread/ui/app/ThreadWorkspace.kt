@@ -15,6 +15,7 @@ import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.connectivity.ConnectivityState
 import ai.saniou.thread.domain.model.connectivity.ConnectivityStatus
+import ai.saniou.thread.domain.model.settings.NavigationLayout
 import ai.saniou.thread.domain.repository.ConnectivityRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
@@ -233,6 +234,15 @@ fun ThreadWorkspace(
         repository.state.collect { value = it }
     }
     val offline = connectivityState?.status == ConnectivityStatus.OFFLINE
+    // 导航布局/顺序 read the same appearance document the theme paints; the shell takes the
+    // ordered list, so a persisted order reorders the rail instead of only the settings row.
+    val appearanceFlow = remember(settingsDependencies.appearanceRepository) {
+        settingsDependencies.appearanceRepository.observe()
+    }
+    val appearance by appearanceFlow.collectAsState(initial = null)
+    val primaryDestinations = remember(appearance?.navOrder) {
+        ThreadDestination.orderedPrimary(appearance?.navOrder.orEmpty())
+    }
     // A real OFFLINE → ONLINE transition refreshes the mounted page. UNKNOWN → ONLINE is
     // the first probe, not a reconnect, so it does not bump the counter.
     LaunchedEffect(connectivityRepository) {
@@ -355,7 +365,8 @@ fun ThreadWorkspace(
         settingsDependencies, loginDependencies, sourcesDependencies, search, profileLoader,
         settingsSources, availableSources, settingsUriHandler, moderationSupport, openProfile,
         settingsDependencies.mediaDownloads, updateDependencies,
-    ) {        ThreadSettingsDependencies(
+    ) {
+        ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
             settingsRepository = settingsDependencies.settingsRepository,
             accountRepository = settingsDependencies.accountRepository,
@@ -557,6 +568,8 @@ fun ThreadWorkspace(
             destination = destination,
             onDestinationChange = { next -> destination = next },
             unreadBadges = unreadBadges,
+            navLayout = appearance?.navLayout ?: NavigationLayout.AUTO,
+            primaryDestinations = primaryDestinations,
             titleBarModifier = titleBarModifier,
             windowActions = windowActions,
             banner = if (offline) {
