@@ -28,6 +28,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -408,15 +409,20 @@ private fun TitleMenuRow(label: String, onClick: () -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
-    BasicText(
-        text = label,
-        style = typography.body.copy(color = colors.ink),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = ThreadLayout.minTouchTarget)
             .clip(RoundedCornerShape(ThreadTheme.radius.sm))
             .clickable(onClick = onClick)
             .padding(horizontal = spacing.s12, vertical = spacing.s8),
-    )
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicText(
+            text = label,
+            style = typography.body.copy(color = colors.ink),
+        )
+    }
 }
 
 /** Tag for the title-level ⋯ control, so a test can prove it anchors the real actions. */
@@ -426,9 +432,20 @@ const val ThreadTitleMenuTag: String = "thread-title-menu"
 const val ThreadPoOnlyTag: String = "thread-reader-po-only"
 const val ThreadReverseTag: String = "thread-reader-reverse"
 
-/** 1.2k style shortening; the value is real, only the formatting is compact. */
+/**
+ * 1.2k style shortening; the value is real, only the formatting is compact.
+ *
+ * Written with integer arithmetic instead of `String.format`: this file is `commonMain`,
+ * and `String.format` only exists on the JVM — it compiled on desktop and would fail the
+ * Android/iOS targets. Round-half-up to one decimal matches the old `%.1fk` output.
+ */
 internal fun compactCountThread(value: Long): String = when {
     value >= 10_000 -> "${value / 1000}k"
-    value >= 1_000 -> String.format("%.1fk", value / 1000.0).replace(".0k", "k")
+    value >= 1_000 -> {
+        val tenths = (value * 10 + 500) / 1000
+        val whole = tenths / 10
+        val fraction = tenths % 10
+        if (fraction == 0L) "${whole}k" else "$whole.${fraction}k"
+    }
     else -> value.toString()
 }

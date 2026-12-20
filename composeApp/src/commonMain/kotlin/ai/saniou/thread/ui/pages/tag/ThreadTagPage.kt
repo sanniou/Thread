@@ -1,11 +1,11 @@
 package ai.saniou.thread.ui.pages.tag
 
-import ai.saniou.coreui.components.patterns.ThreadListRow
 import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
 import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.components.primitives.ThreadButton
-import ai.saniou.coreui.components.primitives.ThreadButtonSize
-import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadAvatar
+import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadButtonSize
+import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadChip
 import ai.saniou.coreui.design.primitives.ThreadChipVariant
 import ai.saniou.coreui.design.primitives.ThreadEmpty
@@ -15,6 +15,7 @@ import ai.saniou.coreui.design.primitives.ThreadIconButton
 import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadRow
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
@@ -27,9 +28,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -186,8 +189,8 @@ fun ThreadTagPage(
             ThreadButton(
                 text = "关闭",
                 onClick = onClose,
-                variant = ThreadButtonVariant.Quiet,
-                size = ThreadButtonSize.Compact,
+                variant = ThreadButtonVariant.Ghost,
+                size = ThreadButtonSize.Small,
             )
         }
 
@@ -237,17 +240,24 @@ fun ThreadTagPage(
             verticalArrangement = Arrangement.spacedBy(spacing.s4),
         ) {
             items(items, key = { it.id }) { item ->
-                ThreadListRow(
+                ThreadRow(
                     title = listHeading(
                         item.title,
                         item.excerpt,
                         item.usesPlaceholderSentinels,
                     )?.text.orEmpty(),
                     meta = item.metaLine(),
-                    onClick = { onOpenTopic(item.sourceId, item) },
                     unread = item.unread,
-                    avatarName = item.authorName,
-                    showAvatar = item.showAuthorAvatar,
+                    leading = {
+                        if (item.showAuthorAvatar) {
+                            ThreadAvatar(name = item.authorName, size = 32.dp)
+                        } else {
+                            // A source that sends no portrait keeps the title's left edge
+                            // stable with an empty 32dp slot, like the home feed.
+                            Spacer(Modifier.size(32.dp))
+                        }
+                    },
+                    onClick = { onOpenTopic(item.sourceId, item) },
                     modifier = Modifier
                         .widthIn(max = 960.dp)
                         .testTag(ThreadTagTestTags.row(item.id)),
@@ -289,8 +299,8 @@ fun ThreadTagPage(
                                 if (!loadingMore) scope.launch { load(page + 1, append = true) }
                             },
                             enabled = !loadingMore,
-                            variant = ThreadButtonVariant.Quiet,
-                            size = ThreadButtonSize.Compact,
+                            variant = ThreadButtonVariant.Ghost,
+                            size = ThreadButtonSize.Small,
                             modifier = Modifier.testTag(ThreadTagTestTags.LoadMore),
                         )
                     }

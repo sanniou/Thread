@@ -7,6 +7,7 @@ import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadSurface
+import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
@@ -14,13 +15,17 @@ import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilter
 import ai.saniou.thread.domain.model.inbox.InboxKind
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -29,12 +34,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,13 +108,36 @@ internal fun InboxKindRail(
         )
         InboxTab.entries.forEach { tab ->
             val isSelected = tab == selected
+            val interaction = remember { MutableInteractionSource() }
+            val hovered = interaction.threadHovered()
+            val background by animateColorAsState(
+                targetValue = when {
+                    isSelected -> colors.accentSoft
+                    hovered -> colors.surfaceSunken
+                    else -> Color.Transparent
+                },
+                animationSpec = ThreadTheme.motion.tweenSpec(
+                    ThreadTheme.motion.feedbackMs,
+                    ThreadTheme.motion.easeOut,
+                ),
+                label = "inbox-rail-background",
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    // 44dp touch target: the 8dp vertical padding alone gave a 36dp row.
+                    .heightIn(min = ThreadLayout.minTouchTarget)
                     .clip(RoundedCornerShape(ThreadTheme.radius.md))
-                    .background(if (isSelected) colors.accentSoft else Color.Transparent)
+                    .background(background)
                     .testTag(ThreadInboxTestTags.railRow(tab.id))
-                    .clickable(role = Role.Tab, onClick = { onSelect(tab) })
+                    .hoverable(interactionSource = interaction)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = { onSelect(tab) },
+                    )
+                    .semantics { this.selected = isSelected }
                     .padding(horizontal = spacing.s12, vertical = spacing.s8),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s12),

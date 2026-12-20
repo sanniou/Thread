@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -137,6 +138,29 @@ class DesignParityScreenshotTest {
 
     @Test
     fun settings() = shoot(ThreadDestination.Settings, "design-settings.png")
+
+    // Below 720dp the settings rail becomes a horizontal tab strip; 700px is the narrow
+    // desktop case that used to squeeze the 232dp rail into the panel.
+    @Test
+    fun settingsCompact() = runDesktopComposeUiTest(width = 700, height = 700) {
+        setContent {
+            WorkspaceTestHost(
+                channelDependencies = WorkspaceChannelDependencies(),
+                initialDestination = ThreadDestination.Settings,
+            )
+        }
+        waitForIdle()
+        onNodeWithText("外观设置").assertExists()
+        onNodeWithText("通用").performClick()
+        waitForIdle()
+        onNodeWithText("密度与界面行为").assertExists()
+        val window = onNodeWithTag(ThreadShellTestTags.Window).getBoundsInRoot()
+        assertTrue(window.right.value <= 700.5f, "compact settings clips the window's right edge")
+        writePng(
+            onNodeWithTag(ThreadShellTestTags.Shell).captureToImage(),
+            "design-settings-700.png",
+        )
+    }
 
     @Test
     fun settingsGraphite() = shoot(ThreadDestination.Settings, "design-settings-graphite.png", ThreadThemeMode.Graphite)

@@ -6,6 +6,11 @@ import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadChip
 import ai.saniou.coreui.design.primitives.ThreadChipVariant
 import ai.saniou.coreui.design.primitives.ThreadField
+import ai.saniou.coreui.design.primitives.ThreadIcon
+import ai.saniou.coreui.design.primitives.ThreadIconButton
+import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadFieldType
 import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.primitives.ThreadTabItem
@@ -34,6 +39,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -46,7 +52,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -106,6 +114,8 @@ private const val TAB_SCAN = "scan"
 fun ThreadLoginPage(
     dependencies: ThreadLoginDependencies,
     modifier: Modifier = Modifier,
+    /** Leaves the login surface without signing in; the shell passes its overlay dismiss. */
+    onClose: () -> Unit = {},
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -171,14 +181,24 @@ fun ThreadLoginPage(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // Below the two-pane breakpoint the 400dp card plus the brand pane cannot share a
+        // row; the brand pane is dropped and the card takes the full width (capped at 400dp).
+        val compact = maxWidth < 820.dp
         LoginBackdrop()
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = spacing.s48),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (compact) spacing.s16 else spacing.s48),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
         ) {
-            BrandPane(Modifier.weight(1f).fillMaxHeight())
-            Box(Modifier.width(400.dp).padding(vertical = spacing.s24)) {
+            if (!compact) BrandPane(Modifier.weight(1f).fillMaxHeight())
+            Box(
+                modifier = (if (compact) Modifier.widthIn(max = 400.dp).fillMaxWidth() else Modifier.width(400.dp))
+                    .padding(top = spacing.s24, bottom = if (compact) 64.dp else spacing.s24)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 LoginCard(signedIn, credentialKept, { signedIn = null }, { inputs.clear(); signedIn = null }) {
                     if (source == null) {
                         BasicText(
@@ -253,8 +273,23 @@ fun ThreadLoginPage(
                 }
             }
         }
+        ThreadIconButton(
+            contentDescription = "关闭登录",
+            onClick = onClose,
+            size = ThreadIconButtonSize.Small,
+            variant = ThreadIconButtonVariant.Plain,
+            modifier = Modifier.align(Alignment.TopEnd).padding(spacing.s12),
+        ) {
+            ThreadIcon(
+                name = ThreadIconName.Close,
+                size = ThreadLayout.iconSmall,
+                tint = colors.inkSecondary,
+            )
+        }
         RegisterFooter(
-            modifier = Modifier.align(Alignment.BottomStart).padding(spacing.s32),
+            modifier = Modifier
+                .align(if (compact) Alignment.BottomCenter else Alignment.BottomStart)
+                .padding(if (compact) spacing.s12 else spacing.s32),
             onRegister = {
                 val url = sourceId?.let { dependencies.registrationUrlFor(it) }
                 if (url != null) {

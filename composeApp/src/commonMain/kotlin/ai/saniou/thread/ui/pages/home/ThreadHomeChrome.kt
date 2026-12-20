@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -241,14 +242,19 @@ internal fun SectionHeader(
         BasicText(title, style = typography.heading.copy(color = colors.ink))
         Spacer(Modifier.weight(1f))
         if (action != null) {
-            BasicText(
-                action,
-                style = typography.bodyStrong.copy(color = colors.accent),
+            Box(
                 modifier = Modifier
+                    .heightIn(min = ThreadLayout.minTouchTarget)
                     .clip(RoundedCornerShape(ThreadTheme.radius.sm))
                     .clickable(onClick = onAction)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    action,
+                    style = typography.bodyStrong.copy(color = colors.accent),
+                )
+            }
         }
     }
 }

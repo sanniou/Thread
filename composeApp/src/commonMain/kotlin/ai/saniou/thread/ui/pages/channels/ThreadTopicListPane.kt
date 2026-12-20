@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -88,6 +89,12 @@ fun ThreadTopicListPane(
     onBack: (() -> Unit)? = null,
     onOpenDirectory: (() -> Unit)? = null,
 ) {
+    // One list state for both the topic rows and the search hits, so switching channel or
+    // leaving search starts at the top instead of inheriting the previous scroll offset.
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.selectedChannelId, state.isSearching) {
+        listState.scrollToItem(0)
+    }
     Column(
         modifier = modifier
             .fillMaxHeight()
@@ -135,7 +142,10 @@ fun ThreadTopicListPane(
                     modifier = Modifier.align(Alignment.Center),
                 )
 
-                state.isSearching -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                state.isSearching -> LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                     items(items = state.searchResults, key = { topic -> topic.id }) { topic ->
                         TopicRow(
                             topic = topic,
@@ -183,9 +193,12 @@ fun ThreadTopicListPane(
                     // index the pane can see), so each appended page fires once; the in-flight
                     // phase is the guard and a recorded page error stops the automatic path
                     // until the reader presses 重试.
-                    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
                     val autoLoadKey = state.topics.size
-                    var autoLoadedKey by remember(listState) { mutableStateOf<Int?>(null) }
+                    // Reset on channel change: the key is only a row count, so a new board
+                    // with the same page size would otherwise inherit the old "already loaded".
+                    var autoLoadedKey by remember(listState, state.selectedChannelId) {
+                        mutableStateOf<Int?>(null)
+                    }
                     val nearBottom by remember(listState, autoLoadKey) {
                         androidx.compose.runtime.derivedStateOf {
                             val info = listState.layoutInfo
@@ -247,7 +260,8 @@ private fun TopicSearchField(
     focusRequester: FocusRequester,
 ) {
     val spacing = ThreadTheme.spacing
-    Box(
+    val submit = { onEvent(ChannelEvent.SubmitSearch) }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.s12, vertical = spacing.s8)
@@ -262,15 +276,18 @@ private fun TopicSearchField(
                     true
                 }
             },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
         ThreadField(
             value = state.searchQuery,
             onValueChange = { onEvent(ChannelEvent.SearchQueryChanged(it)) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f),
             fieldFocusRequester = focusRequester,
             type = ThreadFieldType.Search,
             placeholder = "搜索「${state.selectedChannel?.title.orEmpty()}」",
             fieldContentDescription = "吧内搜索",
+            onSearch = submit,
             onClear = if (state.searchQuery.isEmpty()) {
                 null
             } else {
@@ -278,6 +295,22 @@ private fun TopicSearchField(
             },
             trailing = { ThreadKeycap(text = "⌘K") },
         )
+        if (state.isSearching) {
+            ThreadButton(
+                text = "退出搜索",
+                onClick = { onEvent(ChannelEvent.ClearSearch) },
+                variant = ThreadButtonVariant.Ghost,
+                size = ThreadButtonSize.Small,
+            )
+        } else {
+            ThreadButton(
+                text = "搜索",
+                onClick = submit,
+                enabled = state.searchQuery.isNotBlank(),
+                variant = ThreadButtonVariant.Secondary,
+                size = ThreadButtonSize.Small,
+            )
+        }
     }
 }
 

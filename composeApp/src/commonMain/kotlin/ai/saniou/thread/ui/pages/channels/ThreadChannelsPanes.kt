@@ -1,5 +1,6 @@
 package ai.saniou.thread.ui.pages.channels
 
+import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.ui.shell.ThreadPaneCount
@@ -8,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,6 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -37,6 +43,11 @@ private val MaxTopicListWidth = 520.dp
  * list beside the reader). `Three` — every width from 1024dp up — paints the channel list,
  * the topic list and the reader at the same time. Dividers between the left columns are
  * draggable and report the new width once the gesture ends, so the host can persist it.
+ *
+ * The drag is *live*: the columns follow the pointer while the gesture runs, and only the
+ * final width is persisted on release. Before this, the divider kept a local number that
+ * nothing read until the host round-tripped a saved preference — the pointer moved and the
+ * pane stood still.
  */
 @Composable
 internal fun ThreadChannelsPaneLayout(
@@ -50,6 +61,11 @@ internal fun ThreadChannelsPaneLayout(
     onBackToDirectory: () -> Unit,
     onBackToTopics: () -> Unit,
 ) {
+    // Live geometry: starts from the persisted widths and follows the divider while dragging.
+    // Re-seeded when the host supplies a new persisted pair (remember key).
+    var liveChannel by remember(widths.channelList) { mutableStateOf(widths.channelList) }
+    var liveTopic by remember(widths.topicList) { mutableStateOf(widths.topicList) }
+
     when (shellClass.panes) {
         ThreadPaneCount.One -> when (stage) {
             ThreadChannelsStage.Directory -> channelList(Modifier.fillMaxSize())
@@ -61,7 +77,7 @@ internal fun ThreadChannelsPaneLayout(
             // The left column is the catalog or the board's topics; each keeps its own
             // persisted width so the divider writes the column the reader actually sees.
             val showingDirectory = stage == ThreadChannelsStage.Directory
-            val leftWidth = if (showingDirectory) widths.channelList else widths.topicList
+            val leftWidth = if (showingDirectory) liveChannel else liveTopic
             val leftModifier = Modifier
                 .width(leftWidth)
                 .fillMaxHeight()
@@ -74,15 +90,19 @@ internal fun ThreadChannelsPaneLayout(
                 current = leftWidth,
                 min = if (showingDirectory) MinChannelListWidth else MinTopicListWidth,
                 max = if (showingDirectory) MaxChannelListWidth else MaxTopicListWidth,
-                onWidthChange = { next ->
+                onDrag = { next ->
+                    if (showingDirectory) liveChannel = next else liveTopic = next
+                },
+                onDragEnd = { final ->
                     onWidthsChange(
                         if (showingDirectory) {
-                            widths.copy(channelList = next)
+                            widths.copy(channelList = final)
                         } else {
-                            widths.copy(topicList = next)
+                            widths.copy(topicList = final)
                         },
                     )
                 },
+                description = if (showingDirectory) "调整板块列表宽度" else "调整主题列表宽度",
                 testTag = if (showingDirectory) {
                     ThreadChannelsTestTags.ChannelDivider
                 } else {
@@ -95,27 +115,31 @@ internal fun ThreadChannelsPaneLayout(
         ThreadPaneCount.Three -> Row(modifier = Modifier.fillMaxSize()) {
             channelList(
                 Modifier
-                    .width(widths.channelList)
+                    .width(liveChannel)
                     .fillMaxHeight(),
             )
             ThreadResizableDivider(
-                current = widths.channelList,
+                current = liveChannel,
                 min = MinChannelListWidth,
                 max = MaxChannelListWidth,
-                onWidthChange = { onWidthsChange(widths.copy(channelList = it)) },
+                onDrag = { next -> liveChannel = next },
+                onDragEnd = { final -> onWidthsChange(widths.copy(channelList = final)) },
+                description = "调整板块列表宽度",
                 testTag = ThreadChannelsTestTags.ChannelDivider,
             )
             topics(
                 Modifier
-                    .width(widths.topicList)
+                    .width(liveTopic)
                     .fillMaxHeight(),
                 null,
             )
             ThreadResizableDivider(
-                current = widths.topicList,
+                current = liveTopic,
                 min = MinTopicListWidth,
                 max = MaxTopicListWidth,
-                onWidthChange = { onWidthsChange(widths.copy(topicList = it)) },
+                onDrag = { next -> liveTopic = next },
+                onDragEnd = { final -> onWidthsChange(widths.copy(topicList = final)) },
+                description = "调整主题列表宽度",
                 testTag = ThreadChannelsTestTags.TopicDivider,
             )
             reader(Modifier.weight(1f).fillMaxHeight(), null)
@@ -124,38 +148,50 @@ internal fun ThreadChannelsPaneLayout(
 }
 
 /**
- * 8dp drag strip around the 1dp hairline. The drag only updates local state; the caller is
- * told once on release, so a persisted width is not written on every pointer sample.
+ * 8dp drag strip around the 1dp hairline. The drag updates the layout's live width on every
+ * pointer sample (so the pane follows the pointer), while the caller is told once on release
+ * so a persisted width is not written on every frame.
  */
 @Composable
 private fun ThreadResizableDivider(
     current: Dp,
     min: Dp,
     max: Dp,
-    onWidthChange: (Dp) -> Unit,
+    onDrag: (Dp) -> Unit,
+    onDragEnd: (Dp) -> Unit,
+    description: String,
     testTag: String,
 ) {
+    // Re-seed when the persisted width changes; while dragging `current` is the live width
+    // the layout just accepted, so this key does not change mid-gesture.
     var dragged by remember(current) { mutableStateOf(current) }
     val density = LocalDensity.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered = interaction.threadHovered()
+    val colors = ThreadTheme.colors
     Box(
         modifier = Modifier
             .fillMaxHeight()
             .width(ThreadLayout.paneDividerHit)
             .testTag(testTag)
+            .hoverable(interactionSource = interaction)
+            .semantics { contentDescription = description }
             .draggable(
                 orientation = Orientation.Horizontal,
                 state = rememberDraggableState { delta ->
-                    dragged = (dragged + (delta / density.density).dp).coerceIn(min, max)
+                    val next = (dragged + (delta / density.density).dp).coerceIn(min, max)
+                    dragged = next
+                    onDrag(next)
                 },
-                onDragStopped = { onWidthChange(dragged) },
+                onDragStopped = { onDragEnd(dragged) },
             ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(1.dp)
-                .background(ThreadTheme.colors.hairline),
+                .width(if (hovered) 2.dp else 1.dp)
+                .background(if (hovered) colors.accent else colors.hairline),
         )
     }
 }

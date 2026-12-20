@@ -137,7 +137,7 @@ internal fun ViewerChromeKey(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(ViewerChromeStrong)
+            .background(ThreadTheme.colors.overlayStrong)
             .clickable(role = Role.Button, enabled = enabled, onClick = onClick)
             .testTag(testTag)
             .semantics { this.contentDescription = contentDescription },
@@ -145,7 +145,7 @@ internal fun ViewerChromeKey(
     ) {
         ThreadIcon(
             name = icon,
-            tint = if (enabled) Color.White else Color.White.copy(alpha = 0.55f),
+            tint = if (enabled) ThreadTheme.colors.onOverlay else ThreadTheme.colors.onOverlay.copy(alpha = 0.55f),
         )
     }
 }
@@ -216,7 +216,7 @@ internal fun ViewerSaveFeedbackPill(feedback: ViewerSaveFeedback?) {
         modifier = Modifier
             .widthIn(max = 520.dp)
             .clip(RoundedCornerShape(ThreadTheme.radius.sm))
-            .background(ViewerChromeStrong)
+            .background(ThreadTheme.colors.overlayStrong)
             .padding(horizontal = spacing.s12, vertical = spacing.s6)
             .testTag(ThreadImageViewerSaveTestTags.Feedback),
         horizontalArrangement = Arrangement.spacedBy(spacing.s6),
@@ -230,7 +230,7 @@ internal fun ViewerSaveFeedbackPill(feedback: ViewerSaveFeedback?) {
         )
         BasicText(
             text = feedback.message,
-            style = typography.meta.copy(color = Color.White),
+            style = typography.meta.copy(color = colors.onOverlay),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )

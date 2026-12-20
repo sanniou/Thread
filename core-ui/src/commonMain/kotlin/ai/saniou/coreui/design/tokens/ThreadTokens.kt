@@ -101,6 +101,17 @@ data class ThreadColorScheme(
     val skeletonBase: Color,
     val skeletonSheen: Color,
     val shadow: Color,
+
+    /**
+     * Media-viewer chrome: the dark translucent pills that sit on top of a photo.
+     *
+     * Kept as tokens rather than page-local `Color(0x…)` literals: the viewer is painted
+     * over arbitrary artwork, so its chrome must not follow the surface ladder, but it
+     * still belongs to one authored palette shared by every theme.
+     */
+    val overlay: Color,
+    val overlayStrong: Color,
+    val onOverlay: Color,
 ) {
     fun surface(level: ThreadSurfaceLevel): Color = when (level) {
         ThreadSurfaceLevel.Base -> surface
@@ -298,7 +309,22 @@ private fun buildThreadScheme(
         skeletonBase = n.skeletonBase,
         skeletonSheen = n.skeletonSheen,
         shadow = n.shadow,
+        overlay = Color(0xCC3A4566),
+        overlayStrong = Color(0xE6324165),
+        onOverlay = Color(0xFFFFFFFF),
     )
+}
+
+/**
+ * The three window traffic-light colours of the brand row.
+ *
+ * These are the platform window-control hues the board draws, not content colours, so they
+ * live in the token file with the other authored values instead of the shell component.
+ */
+object ThreadWindowTraffic {
+    val close: Color = Color(0xFFFF5F57)
+    val minimize: Color = Color(0xFFFEBC2E)
+    val maximize: Color = Color(0xFF28C840)
 }
 
 /**

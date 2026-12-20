@@ -228,7 +228,13 @@ internal fun HomeRail(
                 )
             }
         } else {
-            items(topics.size) { index ->
+            items(
+                count = topics.size,
+                key = { index ->
+                    val topic = topics[index].topic
+                    "rail:${topic.sourceId}:${topic.id}"
+                },
+            ) { index ->
                 val row = topics[index]
                 val topic = row.topic
                 ThreadRow(
@@ -265,7 +271,13 @@ internal fun HomeRail(
                     modifier = Modifier.padding(top = spacing.s20),
                 )
             }
-            items(suggestions.size) { index ->
+            items(
+                count = suggestions.size,
+                key = { index ->
+                    val channel = suggestions[index]
+                    "suggestion:${channel.sourceId}:${channel.id}"
+                },
+            ) { index ->
                 val channel = suggestions[index]
                 ThreadRow(
                     title = channel.displayName?.takeIf { it.isNotBlank() } ?: channel.name,

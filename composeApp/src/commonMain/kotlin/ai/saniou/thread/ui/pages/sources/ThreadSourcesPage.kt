@@ -5,11 +5,17 @@ import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadChip
 import ai.saniou.coreui.design.primitives.ThreadChipVariant
+import ai.saniou.coreui.design.primitives.ThreadIcon
+import ai.saniou.coreui.design.primitives.ThreadIconButton
+import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadRow
 import ai.saniou.coreui.design.primitives.ThreadRowVariant
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.tokens.ThreadAccent
+import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadColorScheme
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
@@ -89,6 +95,8 @@ class ThreadSourcesDependencies(
 fun ThreadSourcesPage(
     dependencies: ThreadSourcesDependencies,
     modifier: Modifier = Modifier,
+    /** Leaves the sources surface; the shell passes its overlay dismiss. */
+    onClose: () -> Unit = {},
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -123,6 +131,19 @@ fun ThreadSourcesPage(
                             "${catalog.size} 个来源",
                             style = typography.meta.copy(color = colors.inkMuted),
                         )
+                        Spacer(Modifier.width(spacing.s4))
+                        ThreadIconButton(
+                            contentDescription = "关闭数据源",
+                            onClick = onClose,
+                            size = ThreadIconButtonSize.Small,
+                            variant = ThreadIconButtonVariant.Plain,
+                        ) {
+                            ThreadIcon(
+                                name = ThreadIconName.Close,
+                                size = ThreadLayout.iconSmall,
+                                tint = colors.inkSecondary,
+                            )
+                        }
                     }
                     Spacer(Modifier.height(spacing.s12))
                     if (catalog.isEmpty()) {

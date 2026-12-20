@@ -1,12 +1,18 @@
 package ai.saniou.thread.ui.pages.settings
 
+import ai.saniou.coreui.design.primitives.threadHovered
+import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +35,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.Color
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -142,48 +162,83 @@ internal fun VerifiedBadge(text: String = "已验证") {
 internal fun ReadingWidthSlider(
     value: Int,
     onValueChange: (Int) -> Unit,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
-    val min = 560f
-    val max = 920f
-    val clamped = value.coerceIn(min.toInt(), max.toInt())
-    val fraction = (clamped - min) / (max - min)
+    val min = 560
+    val max = 920
+    val step = 40
+    val clamped = value.coerceIn(min, max)
+    val fraction = (clamped - min).toFloat() / (max - min)
     var trackWidth by remember { mutableStateOf(0) }
+    fun valueAt(x: Float): Int {
+        val ratio = if (trackWidth <= 0) 0f else (x / trackWidth).coerceIn(0f, 1f)
+        return (min + ratio * (max - min)).toInt().coerceIn(min, max)
+    }
+    val finish = { onValueChangeFinished?.invoke() }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s12),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s4),
     ) {
-        BasicText(
-            "‹",
-            style = typography.body.copy(color = colors.inkMuted),
-            modifier = Modifier.clickable { onValueChange((clamped - 40).coerceAtLeast(min.toInt())) },
+        StepButton(
+            glyph = "‹",
+            description = "减小阅读宽度",
+            enabled = clamped > min,
+            onClick = {
+                onValueChange((clamped - step).coerceAtLeast(min))
+                finish()
+            },
         )
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(24.dp)
+                // 44dp touch target with a 4dp visual track: the thumb stays 20dp but the
+                // whole row is draggable, not just the 20dp dot.
+                .height(ThreadLayout.minTouchTarget)
                 .onSizeChanged { trackWidth = it.width }
-                .pointerInput(Unit) {
-                    detectTapGestures { position ->
-                        if (trackWidth > 0) {
-                            val ratio = (position.x / trackWidth).coerceIn(0f, 1f)
-                            onValueChange((min + ratio * (max - min)).toInt())
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            onValueChange((clamped - 20).coerceAtLeast(min))
+                            finish()
+                            true
                         }
+                        Key.DirectionRight -> {
+                            onValueChange((clamped + 20).coerceAtMost(max))
+                            finish()
+                            true
+                        }
+                        else -> false
                     }
                 }
-                .pointerInput(Unit) {
-                    detectDragGestures { change, _ ->
-                        if (trackWidth > 0) {
-                            val ratio = (change.position.x / trackWidth).coerceIn(0f, 1f)
-                            onValueChange((min + ratio * (max - min)).toInt())
-                        }
-                    }
+                .pointerInput(trackWidth) {
+                    detectTapGestures(
+                        onPress = { position ->
+                            onValueChange(valueAt(position.x))
+                        },
+                        onTap = { finish() },
+                    )
                 }
-                .clickable {
-                    // A plain click also moves the thumb; there is no invisible dead zone.
+                .pointerInput(trackWidth) {
+                    detectDragGestures(
+                        onDragStart = { position -> onValueChange(valueAt(position.x)) },
+                        onDragEnd = { finish() },
+                        onDragCancel = { finish() },
+                    ) { change, _ -> onValueChange(valueAt(change.position.x)) }
+                }
+                .semantics {
+                    contentDescription = "阅读宽度"
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    setProgress { target ->
+                        onValueChange((min + target.coerceIn(0f, 1f) * (max - min)).toInt())
+                        finish()
+                        true
+                    }
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -203,20 +258,24 @@ internal fun ReadingWidthSlider(
             )
             Box(
                 modifier = Modifier
-                    .offset(
-                        x = with(androidx.compose.ui.platform.LocalDensity.current) {
-                            (trackWidth * fraction).toDp() - 8.dp
-                        },
-                    )
-                    .size(16.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .offset {
+                        val thumbPx = 20.dp.roundToPx()
+                        val x = (trackWidth * fraction - thumbPx / 2f).roundToInt()
+                        IntOffset(x.coerceIn(0, (trackWidth - thumbPx).coerceAtLeast(0)), 0)
+                    }
+                    .size(20.dp)
+                    .clip(CircleShape)
                     .background(colors.accent),
             )
         }
-        BasicText(
-            "›",
-            style = typography.body.copy(color = colors.inkMuted),
-            modifier = Modifier.clickable { onValueChange((clamped + 40).coerceAtMost(max.toInt())) },
+        StepButton(
+            glyph = "›",
+            description = "增大阅读宽度",
+            enabled = clamped < max,
+            onClick = {
+                onValueChange((clamped + step).coerceAtMost(max))
+                finish()
+            },
         )
         BasicText(
             when {
@@ -225,6 +284,52 @@ internal fun ReadingWidthSlider(
                 else -> "舒适"
             },
             style = typography.meta.copy(color = colors.inkSecondary),
+            modifier = Modifier.width(28.dp),
+        )
+    }
+}
+
+/** 44dp arrow control beside the width slider; disabled at the range ends. */
+@Composable
+private fun StepButton(
+    glyph: String,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val interaction = remember { MutableInteractionSource() }
+    val hovered = interaction.threadHovered()
+    val background by animateColorAsState(
+        targetValue = if (hovered && enabled) colors.surfaceSunken else Color.Transparent,
+        animationSpec = ThreadTheme.motion.tweenSpec(
+            ThreadTheme.motion.feedbackMs,
+            ThreadTheme.motion.easeOut,
+        ),
+        label = "settings-step-background",
+    )
+    Box(
+        modifier = Modifier
+            .size(ThreadLayout.minTouchTarget)
+            .clip(CircleShape)
+            .background(background)
+            .hoverable(interactionSource = interaction)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            glyph,
+            style = typography.body.copy(
+                color = if (enabled) colors.inkSecondary else colors.inkDisabled,
+            ),
         )
     }
 }

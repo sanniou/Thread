@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import kotlin.time.Clock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -116,6 +118,7 @@ fun ThreadSearchPage(
     val colors = ThreadTheme.colors
     val spacing = ThreadTheme.spacing
     val scope = rememberCoroutineScope()
+    val searchFocus = remember { FocusRequester() }
     var query by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(SearchTab.All) }
@@ -201,6 +204,10 @@ fun ThreadSearchPage(
         if (query.isNotBlank()) scope.launch { performSearch(query, tab) }
     }
 
+    // The surface exists to search: focus the field on open so a keyboard user can type
+    // immediately instead of tabbing through the page chrome first.
+    LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -219,11 +226,13 @@ fun ThreadSearchPage(
                 modifier = Modifier.weight(1f),
                 type = ThreadFieldType.Search,
                 placeholder = "搜索帖子、用户或板块…",
+                onSearch = { submit() },
                 onClear = {
                     query = ""
                     clearResults()
                 },
                 fieldContentDescription = "搜索关键词",
+                fieldFocusRequester = searchFocus,
             )
             ThreadIconButton(
                 contentDescription = "搜索",
@@ -236,7 +245,7 @@ fun ThreadSearchPage(
                 ThreadIcon(
                     name = ThreadIconName.Search,
                     size = ThreadLayout.iconSmall,
-                    tint = colors.inkSecondary,
+                    tint = if (query.isNotBlank()) colors.accent else colors.inkDisabled,
                 )
             }
             ThreadButton(

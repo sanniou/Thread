@@ -75,7 +75,7 @@ private fun AccountChooser(
                 val name = account.alias?.takeIf { it.isNotBlank() } ?: "账号 ${account.id.take(6)}"
                 ThreadRow(
                     title = name,
-                    meta = account.sourceId,
+                    meta = loader.sourceLabel(account.sourceId),
                     variant = ai.saniou.coreui.design.primitives.ThreadRowVariant.Setting,
                     leading = { ThreadAvatar(name = name, size = 36.dp, url = account.avatar) },
                     onClick = { onChoose(account.sourceId) },

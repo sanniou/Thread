@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -176,15 +177,20 @@ private fun NestedAction(
 ) {
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
-    BasicText(
-        text = label,
-        style = typography.meta.copy(color = tint),
+    Box(
         modifier = Modifier
+            .heightIn(min = ThreadLayout.minTouchTarget)
             .clip(RoundedCornerShape(ThreadTheme.radius.sm))
             .clickable(onClick = onClick)
             .semantics { contentDescription = description }
-            .padding(vertical = spacing.s2),
-    )
+            .padding(horizontal = spacing.s4),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = typography.meta.copy(color = tint),
+        )
+    }
 }
 
 /**

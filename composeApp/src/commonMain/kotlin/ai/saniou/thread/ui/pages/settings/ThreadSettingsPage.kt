@@ -5,6 +5,7 @@ import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.tokens.ThreadTheme
@@ -22,24 +23,40 @@ import ai.saniou.thread.domain.repository.NotificationPreferencesRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.ui.pages.profile.ThreadModerationSupport
+import ai.saniou.coreui.design.primitives.threadHovered
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +67,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -146,72 +166,145 @@ fun ThreadSettingsPage(
         scope.launch { dependencies.appearanceRepository.save(next) }
     }
 
-    Row(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .width(232.dp)
-                .fillMaxHeight()
-                .padding(spacing.s12),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            BasicText(
-                "设置",
-                style = typography.title.copy(color = colors.ink),
-                modifier = Modifier.padding(horizontal = spacing.s12, vertical = spacing.s12),
-            )
-            visibleSections.forEach { entry ->
-                SettingsNavRow(
-                    section = entry,
-                    selected = activeSection == entry,
-                    onClick = { section = entry },
+    // Switching section starts at the top; the panel is a single scroll container, so
+    // without this a long 外观 scroll would carry over into 关于.
+    val scrollState = rememberScrollState()
+    LaunchedEffect(activeSection) { scrollState.scrollTo(0) }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // The 232dp rail leaves almost nothing for the panel in a narrow window; below the
+        // contract's two-pane breakpoint the index becomes a horizontal tab strip.
+        val compact = maxWidth < 720.dp
+        if (compact) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = spacing.s12, vertical = spacing.s8),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s4),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    visibleSections.forEach { entry ->
+                        SettingsNavRow(
+                            section = entry,
+                            selected = activeSection == entry,
+                            onClick = { section = entry },
+                            modifier = Modifier.widthIn(min = 44.dp),
+                        )
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+                SettingsPanelContent(
+                    activeSection = activeSection,
+                    stored = stored,
+                    save = ::save,
+                    dependencies = dependencies,
+                    connectivityState = connectivityState,
+                    onRetryConnectivity = onRetryConnectivity,
+                    moderation = moderation,
+                    scrollState = scrollState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .width(232.dp)
+                        .fillMaxHeight()
+                        .padding(spacing.s12),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    BasicText(
+                        "设置",
+                        style = typography.title.copy(color = colors.ink),
+                        modifier = Modifier.padding(horizontal = spacing.s12, vertical = spacing.s12),
+                    )
+                    visibleSections.forEach { entry ->
+                        SettingsNavRow(
+                            section = entry,
+                            selected = activeSection == entry,
+                            onClick = { section = entry },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                Box(Modifier.fillMaxHeight().width(1.dp).background(colors.hairline))
+                SettingsPanelContent(
+                    activeSection = activeSection,
+                    stored = stored,
+                    save = ::save,
+                    dependencies = dependencies,
+                    connectivityState = connectivityState,
+                    onRetryConnectivity = onRetryConnectivity,
+                    moderation = moderation,
+                    scrollState = scrollState,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
         }
+    }
+}
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.s24, vertical = spacing.s20),
+/**
+ * The right-hand panel of one settings section, shared by the rail and compact layouts so
+ * the two can never drift apart.
+ */
+@Composable
+private fun SettingsPanelContent(
+    activeSection: SettingsSection,
+    stored: AppearancePreferences,
+    save: (AppearancePreferences) -> Unit,
+    dependencies: ThreadSettingsDependencies,
+    connectivityState: ConnectivityState?,
+    onRetryConnectivity: () -> Unit,
+    moderation: ThreadModerationSupport?,
+    scrollState: ScrollState,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = ThreadTheme.spacing
+    Box(
+        modifier = modifier
+            .verticalScroll(scrollState)
+            .padding(horizontal = spacing.s24, vertical = spacing.s20),
+    ) {
+        Column(
+            // `widthIn` before `fillMaxWidth`, or the fill pins the width to the pane
+            // and the 720dp cap never applies — the same reversed-order bug that made
+            // the poll card stretch.
+            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing.s20),
         ) {
-            Column(
-                // `widthIn` before `fillMaxWidth`, or the fill pins the width to the pane
-                // and the 720dp cap never applies — the same reversed-order bug that made
-                // the poll card stretch.
-                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(spacing.s20),
-            ) {
-                when (activeSection) {
-                    SettingsSection.Appearance -> AppearancePanel(stored, ::save)
-                    SettingsSection.General -> GeneralPanel(stored, ::save)
-                    SettingsSection.Reading -> ReadingPanel(stored, ::save)
-                    SettingsSection.Downloads -> dependencies.mediaDownloads?.let { queue ->
-                        DownloadsPanel(queue)
-                    } ?: EmptyHint("当前宿主没有接入下载队列")
-                    SettingsSection.Notifications -> dependencies.notificationPreferencesRepository?.let { repository ->
-                        NotificationsPanel(repository)
-                    } ?: Column(verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s20)) {
-                        // The section keeps its name even with nothing installed: an
-                        // untitled hint would leave the reader unsure what is missing.
-                        PanelTitle("通知设置", "选择哪些提醒、以什么方式送达")
-                        EmptyHint("当前宿主没有接入通知偏好存储")
-                    }
-                    SettingsSection.Offline -> OfflinePanel(
-                        state = connectivityState,
-                        onRetry = onRetryConnectivity,
-                    )
-                    SettingsSection.Shortcuts -> ShortcutSettingsSection(
-                        overrides = stored.shortcutOverrides,
-                        repository = dependencies.appearanceRepository,
-                    )
-                    SettingsSection.Account -> AccountPanel(dependencies)
-                    SettingsSection.Moderation -> moderation?.let { support ->
-                        ModerationPanel(support = support)
-                    }
-                    SettingsSection.Extensions -> ExtensionsPanel(dependencies.sources.orEmpty())
-                    SettingsSection.About -> AboutPanel()
+            when (activeSection) {
+                SettingsSection.Appearance -> AppearancePanel(stored, save)
+                SettingsSection.General -> GeneralPanel(stored, save)
+                SettingsSection.Reading -> ReadingPanel(stored, save)
+                SettingsSection.Downloads -> dependencies.mediaDownloads?.let { queue ->
+                    DownloadsPanel(queue)
+                } ?: EmptyHint("当前宿主没有接入下载队列")
+                SettingsSection.Notifications -> dependencies.notificationPreferencesRepository?.let { repository ->
+                    NotificationsPanel(repository)
+                } ?: Column(verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s20)) {
+                    // The section keeps its name even with nothing installed: an
+                    // untitled hint would leave the reader unsure what is missing.
+                    PanelTitle("通知设置", "选择哪些提醒、以什么方式送达")
+                    EmptyHint("当前宿主没有接入通知偏好存储")
                 }
+                SettingsSection.Offline -> OfflinePanel(
+                    state = connectivityState,
+                    onRetry = onRetryConnectivity,
+                )
+                SettingsSection.Shortcuts -> ShortcutSettingsSection(
+                    overrides = stored.shortcutOverrides,
+                    repository = dependencies.appearanceRepository,
+                )
+                SettingsSection.Account -> AccountPanel(dependencies)
+                SettingsSection.Moderation -> moderation?.let { support ->
+                    ModerationPanel(support = support)
+                }
+                SettingsSection.Extensions -> ExtensionsPanel(dependencies.sources.orEmpty())
+                SettingsSection.About -> AboutPanel()
             }
         }
     }
@@ -222,16 +315,38 @@ private fun SettingsNavRow(
     section: SettingsSection,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
+    val interaction = remember { MutableInteractionSource() }
+    val hovered = interaction.threadHovered()
+    val background by animateColorAsState(
+        targetValue = when {
+            selected -> colors.accentSoft
+            hovered -> colors.surfaceSunken
+            else -> Color.Transparent
+        },
+        animationSpec = ThreadTheme.motion.tweenSpec(
+            ThreadTheme.motion.feedbackMs,
+            ThreadTheme.motion.easeOut,
+        ),
+        label = "settings-nav-background",
+    )
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
+            .heightIn(min = ThreadLayout.minTouchTarget)
             .clip(RoundedCornerShape(ThreadTheme.radius.md))
-            .background(if (selected) colors.accentSoft else Color.Transparent)
-            .clickable(onClick = onClick)
+            .background(background)
+            .hoverable(interactionSource = interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .semantics { this.selected = selected }
             .padding(horizontal = spacing.s12, vertical = spacing.s8),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s12),
@@ -247,6 +362,7 @@ private fun SettingsNavRow(
                 color = if (selected) colors.accent else colors.ink,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
+            maxLines = 1,
         )
     }
 }
@@ -269,6 +385,7 @@ internal fun SectionLabel(text: String) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppearancePanel(
     prefs: AppearancePreferences,
@@ -293,7 +410,10 @@ private fun AppearancePanel(
     SectionLabel("主题")
     // Four cards, one per persisted ThemeMode value; the labels name what the app really
     // paints for each. 跟随系统 shows both palettes because it resolves to one of them.
-    Row(horizontalArrangement = Arrangement.spacedBy(spacing.s12)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(spacing.s12),
+        verticalArrangement = Arrangement.spacedBy(spacing.s12),
+    ) {
         ThemeCard(
             label = "跟随系统",
             primary = ThreadThemeMode.Paper,
@@ -415,9 +535,15 @@ private fun AppearancePanel(
     )
 
     SectionLabel("阅读宽度")
+    // Drag updates the thumb at pointer rate and persists once on release; saving every
+    // pointer sample used to write the preference repository dozens of times per drag.
+    var widthDraft by remember(prefs.readerWidthDp) { mutableStateOf(prefs.readerWidthDp) }
     ReadingWidthSlider(
-        value = prefs.readerWidthDp,
-        onValueChange = { save(prefs.copy(readerWidthDp = it)) },
+        value = widthDraft,
+        onValueChange = { widthDraft = it },
+        onValueChangeFinished = {
+            if (widthDraft != prefs.readerWidthDp) save(prefs.copy(readerWidthDp = widthDraft))
+        },
     )
 
     SectionLabel("动态效果")
@@ -499,38 +625,71 @@ internal fun ToggleRow(
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
+    val interaction = remember { MutableInteractionSource() }
+    val hovered = interaction.threadHovered()
+    val background by animateColorAsState(
+        targetValue = if (hovered) colors.surfaceSunken else Color.Transparent,
+        animationSpec = ThreadTheme.motion.tweenSpec(
+            ThreadTheme.motion.feedbackMs,
+            ThreadTheme.motion.easeOut,
+        ),
+        label = "settings-toggle-row-background",
+    )
+    // One toggleable target for the whole row: the switch is its visual, not a second
+    // nested clickable (which used to double-fire and had no Role.Switch semantics).
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) },
+            .heightIn(min = ThreadLayout.minTouchTarget)
+            .clip(RoundedCornerShape(ThreadTheme.radius.sm))
+            .background(background)
+            .hoverable(interactionSource = interaction)
+            .toggleable(
+                value = checked,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(vertical = spacing.s4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             BasicText(title, style = typography.body.copy(color = colors.ink))
             BasicText(description, style = typography.meta.copy(color = colors.inkMuted))
         }
-        ThreadSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        ThreadSwitch(checked = checked)
     }
 }
 
 /** 40×22 胶囊开关；Track/Thumb 都用 token，不引入第二套控件。 */
 @Composable
-private fun ThreadSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun ThreadSwitch(checked: Boolean) {
     val colors = ThreadTheme.colors
+    val motion = ThreadTheme.motion
+    val track by animateColorAsState(
+        targetValue = if (checked) colors.accent else colors.hairline,
+        animationSpec = motion.tweenSpec(motion.standardMs, motion.easeOutCubic),
+        label = "settings-switch-track",
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 18.dp else 2.dp,
+        animationSpec = motion.tweenSpec(motion.standardMs, motion.easeOutCubic),
+        label = "settings-switch-thumb",
+    )
     Box(
         modifier = Modifier
             .size(width = 40.dp, height = 22.dp)
             .clip(RoundedCornerShape(11.dp))
-            .background(if (checked) colors.accent else colors.hairline)
-            .clickable { onCheckedChange(!checked) }
-            .padding(2.dp),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+            .background(track),
     ) {
         Box(
             modifier = Modifier
+                .padding(top = 2.dp)
+                .offset(x = thumbOffset)
                 .size(18.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(Color.White),
+                .clip(CircleShape)
+                .background(colors.surfaceRaised),
         )
     }
 }

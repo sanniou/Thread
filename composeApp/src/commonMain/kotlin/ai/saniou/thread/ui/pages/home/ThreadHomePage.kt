@@ -38,10 +38,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -328,8 +332,13 @@ private fun HomeMainColumn(
     val typography = ThreadTheme.typography
     val colors = ThreadTheme.colors
     val nowMs = remember(recent, topics) { Clock.System.now().toEpochMilliseconds() }
+    val listState = rememberLazyListState()
+    // 推荐 and 热门 are different lists; carrying the old scroll offset into the new tab
+    // lands the reader mid-list with no context.
+    LaunchedEffect(tab) { listState.scrollToItem(0) }
 
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(
             horizontal = spacing.s32,
@@ -410,7 +419,13 @@ private fun HomeMainColumn(
                 }
             }
 
-            else -> items(topics.topics.size) { index ->
+            else -> items(
+                count = topics.topics.size,
+                key = { index ->
+                    val topic = topics.topics[index].topic
+                    "${topic.sourceId}:${topic.id}"
+                },
+            ) { index ->
                 val row = topics.topics[index]
                 val topic = row.topic
                 ThreadRow(
@@ -458,7 +473,12 @@ private fun HomeMainColumn(
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing.s12)) {
+            // Scrolls sideways instead of clipping when the window is narrower than the
+            // three 180dp cards; fixed Row overflowed the page in the 900px breakpoint.
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s12),
+            ) {
                 MetricCard("未读消息", unread, ThreadIconName.Inbox)
                 MetricCard("全部消息", total, ThreadIconName.Chat)
                 MetricCard("已静音", muted, ThreadIconName.Close)
@@ -467,7 +487,10 @@ private fun HomeMainColumn(
 
         item { SectionHeader(title = "快捷入口") }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing.s12)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s12),
+            ) {
                 QuickTile("论坛目录", ThreadIconName.Channels) {
                     dependencies.onOpenDestination(ThreadDestination.Channels)
                 }

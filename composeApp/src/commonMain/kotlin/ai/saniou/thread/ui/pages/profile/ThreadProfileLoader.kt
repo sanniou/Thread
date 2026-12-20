@@ -66,6 +66,15 @@ class ThreadProfileLoader(
     suspend fun accounts(): List<Account> = accountRepository.getCurrentAccounts().first()
 
     /**
+     * User-facing name for a source id (`discourse` → its registered name).
+     *
+     * Profile rows used to print the raw source id because the loader passed `account.sourceId`
+     * straight into `sourceName`; the registry is the one place that owns the display name.
+     */
+    fun sourceLabel(sourceId: String): String =
+        connectorRegistry.source(sourceId)?.name?.takeIf(String::isNotBlank) ?: sourceId
+
+    /**
      * @param sourceId account to open; `null` keeps the first signed-in account (the settings
      *   surface's historical entry point). An unknown id never silently falls back to another
      *   account's profile.
@@ -81,14 +90,16 @@ class ThreadProfileLoader(
         val source = account?.sourceId ?: sourceId.orEmpty()
         // The rows' identity dialect is the source's own declaration; resolve it here so the
         // composable never has to guess from a source id or a literal 无名氏/无标题.
-        val capabilities = connectorRegistry.source(source)?.capabilities
-            ?: SourceCapabilities.Default
+        val registered = connectorRegistry.source(source)
+        val capabilities = registered?.capabilities ?: SourceCapabilities.Default
+        val displayName = registered?.name?.takeIf(String::isNotBlank) ?: source
         if (account == null && userId == null) {
-            return ThreadProfileDependencies(sourceName = source, capabilities = capabilities)
+            return ThreadProfileDependencies(sourceName = displayName, capabilities = capabilities)
         }
         return try {
             loadProfile(
                 source = source,
+                sourceName = displayName,
                 account = account,
                 userId = userId,
                 capabilities = capabilities,
@@ -97,7 +108,7 @@ class ThreadProfileLoader(
             throw cancel
         } catch (failure: Throwable) {
             ThreadProfileDependencies(
-                sourceName = source,
+                sourceName = displayName,
                 capabilities = capabilities,
                 errorMessage = failure.message?.takeIf { it.isNotBlank() }
                     ?: "读取资料失败，请稍后重试。",
@@ -132,6 +143,7 @@ class ThreadProfileLoader(
 
     private suspend fun loadProfile(
         source: String,
+        sourceName: String,
         account: Account?,
         userId: String?,
         capabilities: SourceCapabilities,
@@ -205,7 +217,7 @@ class ThreadProfileLoader(
                 favorites = favorites.await(),
                 activity = actions.orEmpty(),
                 showsActivityTab = actions != null,
-                sourceName = source,
+                sourceName = sourceName,
                 capabilities = capabilities,
                 followTarget = if (ownProfile) null else followTarget(source, identity, profile),
                 editSupport = if (ownProfile) {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -226,13 +227,10 @@ internal fun InboxRow(
 private fun InboxMutedBadge(onClick: (() -> Unit)?) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
-    BasicText(
-        text = "已静音",
-        style = typography.label.copy(
-            color = if (onClick != null) colors.inkSecondary else colors.inkMuted,
-        ),
-        maxLines = 1,
+    Box(
         modifier = Modifier
+            // The badge's hit area is a full 44dp target; the glyph stays a 6dp label.
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(ThreadTheme.radius.sm))
             .then(
                 if (onClick != null) {
@@ -241,8 +239,17 @@ private fun InboxMutedBadge(onClick: (() -> Unit)?) {
                     Modifier
                 },
             )
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    )
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = "已静音",
+            style = typography.label.copy(
+                color = if (onClick != null) colors.inkSecondary else colors.inkMuted,
+            ),
+            maxLines = 1,
+        )
+    }
 }
 
 /**

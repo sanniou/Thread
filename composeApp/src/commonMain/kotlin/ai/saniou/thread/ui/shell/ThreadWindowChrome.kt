@@ -2,6 +2,7 @@ package ai.saniou.thread.ui.shell
 
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.coreui.design.tokens.ThreadWindowTraffic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,14 +12,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -64,29 +68,44 @@ internal fun WindowBrandRow(
     }
 }
 
-/** Three 12dp dots at the left of the card, in the board's order. */
+/**
+ * Three 12dp dots at the left of the card, in the board's order.
+ *
+ * Each dot sits inside a 24×44 hit strip: the visible mark stays 12dp, but the pointer
+ * target covers the title bar's height instead of a 12dp square nobody can hit. The
+ * accessible name names the real action, and a dot without a host callback is inert
+ * (no clickable, no semantics) rather than a dead button.
+ */
 @Composable
 private fun WindowDots(actions: ThreadWindowActions?) {
-    val spacing = ThreadTheme.spacing
-    Row(horizontalArrangement = Arrangement.spacedBy(spacing.s8)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s4)) {
         listOf(
-            Color(0xFFFF5F57) to (actions?.close),
-            Color(0xFFFEBC2E) to (actions?.minimize),
-            Color(0xFF28C840) to (actions?.maximize),
-        ).forEach { (color, action) ->
+            Triple(ThreadWindowTraffic.close, "关闭窗口", actions?.close),
+            Triple(ThreadWindowTraffic.minimize, "最小化窗口", actions?.minimize),
+            Triple(ThreadWindowTraffic.maximize, "最大化窗口", actions?.maximize),
+        ).forEach { (color, description, action) ->
             Box(
                 modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(color)
+                    .height(ThreadLayout.titleBarHeight)
+                    .width(24.dp)
                     .then(
                         if (action != null) {
-                            Modifier.clickable(onClick = action)
+                            Modifier
+                                .clickable(role = Role.Button, onClick = action)
+                                .semantics { contentDescription = description }
                         } else {
                             Modifier
                         },
                     ),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(color),
+                )
+            }
         }
     }
 }

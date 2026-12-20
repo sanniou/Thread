@@ -50,15 +50,13 @@ internal fun WorkspaceSurfaceStack(
     onCloseTag: () -> Unit = {},
 ) {
     val open = surface ?: return
+    // Every surface fills the window, so there is no visible scrim strip to click: the
+    // old outer scrim clickable sat under the inner full-size clickable and could never
+    // fire. Each surface carries its own visible close control instead.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ThreadTheme.colors.scrim.copy(alpha = 0.55f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
+            .background(ThreadTheme.colors.scrim.copy(alpha = 0.55f)),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -72,11 +70,11 @@ internal fun WorkspaceSurfaceStack(
         ) {
             when (open) {
                 WorkspaceSurface.Login -> loginDependencies?.let {
-                    ThreadLoginPage(dependencies = it)
+                    ThreadLoginPage(dependencies = it, onClose = onDismiss)
                 }
 
                 WorkspaceSurface.Sources -> sourcesDependencies?.let {
-                    ThreadSourcesPage(dependencies = it)
+                    ThreadSourcesPage(dependencies = it, onClose = onDismiss)
                 }
 
                 WorkspaceSurface.Search -> searchDependencies?.let {

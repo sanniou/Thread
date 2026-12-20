@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -27,6 +28,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -76,6 +83,13 @@ fun ThreadField(
     fieldContentDescription: String? = null,
     /** Slot after the text, e.g. the board's `⌘K` keycap. Never a control. */
     trailing: (@Composable () -> Unit)? = null,
+    /**
+     * Submit handler for the IME Search/Done action (and Enter in a single-line field).
+     *
+     * A search field without this had `ImeAction.Search` but no action, so pressing Enter
+     * did nothing on both desktop and mobile. Null keeps the field inert (no submit).
+     */
+    onSearch: (() -> Unit)? = null,
     /**
      * Focus target of the text itself. Callers that own a chord (`⌘K`) pass one here;
      * focusing the outer column would not move the caret.
@@ -167,6 +181,23 @@ fun ThreadField(
                                 },
                             )
                             .onFocusChanged { focused = it.isFocused }
+                            .then(
+                                if (onSearch == null || multiline) {
+                                    Modifier
+                                } else {
+                                    Modifier.onPreviewKeyEvent { event ->
+                                        val enter = event.type == KeyEventType.KeyDown &&
+                                            (event.key == Key.Enter || event.key == Key.NumPadEnter) &&
+                                            !event.isShiftPressed
+                                        if (!enter) {
+                                            false
+                                        } else {
+                                            onSearch()
+                                            true
+                                        }
+                                    }
+                                },
+                            )
                             .semantics {
                                 if (!enabled) disabled()
                                 if (errorMessage != null) error(errorMessage)
@@ -188,6 +219,10 @@ fun ThreadField(
                         keyboardOptions = KeyboardOptions(
                             keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
                             imeAction = if (type == ThreadFieldType.Search) ImeAction.Search else ImeAction.Default,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { onSearch?.invoke() },
+                            onDone = { onSearch?.invoke() },
                         ),
                     )
                 }

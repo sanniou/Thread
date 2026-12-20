@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -42,6 +43,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -196,13 +199,29 @@ fun ThreadLibraryPage(
             load(append = false)
         }
     }
+    val listState = rememberLazyListState()
     LaunchedEffect(section) {
         rows = emptyList()
         next = null
         draftError = null
+        listState.scrollToItem(0)
         if (section != LibrarySection.Drafts && section != LibrarySection.Subscription) {
             load(append = false)
         }
+    }
+    // Reading down to the last row fetches the next page instead of requiring a trip to
+    // the 加载更多 button; the button stays for a failed page and for keyboard users.
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
+        }
+            .distinctUntilChanged()
+            .collect { (last, total) ->
+                if (total > 0 && last >= total - 2 && next != null && !loading && error == null) {
+                    load(append = true)
+                }
+            }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -240,6 +259,7 @@ fun ThreadLibraryPage(
                         capabilitiesOf = dependencies.capabilitiesOf,
                     )
                 } else LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = spacing.s8),
                     verticalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -299,7 +319,15 @@ fun ThreadLibraryPage(
                                     }
                                 }
                             }
-                            items(rows.size) { index ->
+                            items(
+                                count = rows.size,
+                                key = { index ->
+                                    when (val row = rows[index]) {
+                                        is LibraryRow.History -> "history:${row.item.uniqueId}"
+                                        is LibraryRow.Saved -> "saved:${row.item.id}"
+                                    }
+                                },
+                            ) { index ->
                                 when (val row = rows[index]) {
                                     is LibraryRow.History -> HistoryLibraryRow(
                                         item = row.item,

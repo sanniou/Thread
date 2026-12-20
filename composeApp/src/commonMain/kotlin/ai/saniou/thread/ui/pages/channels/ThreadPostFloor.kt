@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -325,6 +326,9 @@ private fun FloorAction(
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
+            // 44dp minimum touch target around a ~20dp glyph row; the glyph stays small,
+            // the pressable area does not.
+            .heightIn(min = ThreadLayout.minTouchTarget)
             .clip(RoundedCornerShape(ThreadTheme.radius.sm))
             .clickable(
                 interactionSource = interaction,
@@ -333,7 +337,7 @@ private fun FloorAction(
                 onClick = onClick,
             )
             .semantics { this.contentDescription = contentDescription }
-            .padding(horizontal = spacing.s4, vertical = spacing.s2),
+            .padding(horizontal = spacing.s8, vertical = spacing.s2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s4),
     ) {
@@ -435,13 +439,18 @@ private fun FloorMenuRow(label: String, onClick: () -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
-    BasicText(
-        text = label,
-        style = typography.body.copy(color = colors.ink),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = ThreadLayout.minTouchTarget)
             .clip(RoundedCornerShape(ThreadTheme.radius.sm))
             .clickable(onClick = onClick)
             .padding(horizontal = spacing.s12, vertical = spacing.s8),
-    )
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicText(
+            text = label,
+            style = typography.body.copy(color = colors.ink),
+        )
+    }
 }

@@ -196,9 +196,6 @@ class ThreadImageViewerState {
  * The overlay takes keyboard focus on open: Esc closes, ArrowLeft/ArrowRight move the
  * selection (wrapping). The scrim click still closes; the filmstrip selects directly.
  */
-internal val ViewerChrome = Color(0xCC3A4566)
-internal val ViewerChromeStrong = Color(0xE6324165)
-
 /**
  * @param mediaFileService the platform save path; [LocalMediaFileService] by default, so the
  * desktop host's `DesktopMediaFileService` is the one that runs. Null hides the download key
@@ -353,13 +350,13 @@ internal fun ThreadImageViewerHost(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(ViewerChrome)
+                            .background(colors.overlay)
                             .padding(horizontal = spacing.s12, vertical = spacing.s6),
                     ) {
                         BasicText(
                             text = "${state.index + 1} / ${state.items.size}",
                             style = typography.meta.copy(
-                                color = Color.White,
+                                color = colors.onOverlay,
                                 fontFeatureSettings = "tnum",
                             ),
                         )
@@ -369,12 +366,12 @@ internal fun ThreadImageViewerHost(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(ViewerChromeStrong)
+                        .background(colors.overlayStrong)
                         .clickable(role = Role.Button, onClick = { state.close() })
                         .semantics { contentDescription = "关闭图片" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    ThreadIcon(name = ThreadIconName.Close, tint = Color.White)
+                    ThreadIcon(name = ThreadIconName.Close, tint = colors.onOverlay)
                 }
                 // Share first, then save: sharing a URL works on every platform, saving
                 // needs a real file writer. The pill says which of the two really happened.
@@ -436,10 +433,10 @@ internal fun ThreadImageViewerHost(
                             .width(56.dp)
                             .height(40.dp)
                             .clip(thumbShape)
-                            .background(ViewerChrome.copy(alpha = 0.35f))
+                            .background(colors.overlay.copy(alpha = 0.35f))
                             .border(
                                 width = ringWidth,
-                                color = if (selected) Color.White else Color.Transparent,
+                                color = if (selected) colors.onOverlay else Color.Transparent,
                                 shape = thumbShape,
                             )
                             .clickable(role = Role.Button) { state.select(itemIndex) }
@@ -480,7 +477,7 @@ private fun ViewerArrow(
         modifier = modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(ViewerChrome)
+            .background(colors.overlay)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -500,7 +497,7 @@ private fun ViewerArrow(
             }
             drawPath(
                 path = chevron,
-                color = Color.White,
+                color = colors.onOverlay,
                 style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         }
