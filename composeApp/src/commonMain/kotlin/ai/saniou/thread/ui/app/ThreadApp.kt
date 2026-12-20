@@ -24,6 +24,9 @@ import ai.saniou.thread.domain.repository.ConnectivityRepository
 import ai.saniou.thread.feature.settings.SettingsAppearanceMapper
 import ai.saniou.thread.feature.settings.SettingsExperimentalStore
 import ai.saniou.thread.feature.settings.SettingsStore
+import ai.saniou.thread.feature.challenge.UiChallengeHandler
+import ai.saniou.thread.app.ChallengeDependencies
+import ai.saniou.thread.app.ChallengeStateHolder
 import ai.saniou.thread.feature.settings.nextThemeMode
 import ai.saniou.thread.feature.thread.LocalNestedTreePreferences
 import ai.saniou.thread.feature.thread.NestedTreePreferences
@@ -226,6 +229,35 @@ fun ThreadApp(
         experimentalStore.start()
         onDispose { experimentalStore.stop() }
     }
+    // Cloudflare verification surface. The network plugin suspends a 403 until a
+    // ChallengeHandler answers; the deleted legacy shell was its only collector, so
+    // without this overlay a Cloudflare 403 blocks every later read on that source
+    // for the plugin's full timeout and then fails. One holder for the whole app:
+    // a challenge can arrive while any page is open.
+    val challengeHandler = remember(di) {
+        runCatching { di.direct.instance<UiChallengeHandler>() }.getOrNull()
+    }
+    val challengeScope = rememberCoroutineScope()
+    val challengeHolder = remember(challengeHandler, challengeScope) {
+        challengeHandler?.let { handler ->
+            ChallengeStateHolder(
+                dependencies = ChallengeDependencies(
+                    challengeEvents = handler.challengeEvents,
+                    forwardResult = { sourceId, success, cookies ->
+                        handler.onChallengeResult(sourceId, success, cookies)
+                    },
+                ),
+                scope = challengeScope,
+            )
+        }
+    }
+    DisposableEffect(challengeHolder) {
+        challengeHolder?.start()
+        onDispose { challengeHolder?.stop() }
+    }
+    val challenge by (challengeHolder?.state
+        ?: remember { kotlinx.coroutines.flow.MutableStateFlow<UiChallengeHandler.ChallengeRequest?>(null) })
+        .collectAsState()
     // Chat exists only where a source registers a connector; the list is discovered
     // from the same registry the forum pages use, never from a hard-coded capability.
     val profileLoader = remember(di) {
@@ -553,6 +585,11 @@ fun ThreadApp(
                 )
             }
         }
+        ThreadChallengeOverlay(
+            challenge = challenge,
+            onDismiss = { challengeHolder?.dismiss() },
+            onSuccess = { cookies -> challengeHolder?.complete(cookies) },
+        )
     }
 }
 
