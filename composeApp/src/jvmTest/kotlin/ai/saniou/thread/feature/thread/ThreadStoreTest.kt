@@ -136,7 +136,17 @@ class ThreadStoreTest {
 
         store.dispatch(ThreadEvent.ReportPost(post.id))
         advanceUntilIdle()
-        assertTrue(toastHost.toasts.any { it.message == "举报失败" })
+        // Reporting opens the reason picker first: a menu tap never fires a report with an
+        // invented reason.
+        assertEquals(post.id, store.state.value.report.postId)
+        assertFalse(store.state.value.report.loading)
+
+        store.dispatch(
+            ThreadEvent.SubmitReport(postId = post.id, reasonId = null, message = ""),
+        )
+        advanceUntilIdle()
+        assertTrue(store.state.value.report.open)
+        assertEquals("举报失败", store.state.value.report.error)
         store.stop()
     }
 

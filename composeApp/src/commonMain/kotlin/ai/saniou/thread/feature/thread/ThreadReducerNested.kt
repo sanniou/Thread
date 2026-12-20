@@ -146,7 +146,9 @@ private fun reportNestedReply(
     val reply = state.visibleNested(post).firstOrNull { it.id == event.replyId }
         ?: return state.reduction(ThreadEffect.Notify("这条楼中楼已不在已加载范围内"))
     if (reply.blockedReason != null) return state.reduction()
-    return state.reduction(ThreadEffect.ReportPost(reply.id))
+    // A sub-post has no presentation row of its own: the picker opens for the reply id and
+    // the connector addresses it as a real post, so the same reason list applies.
+    return ThreadReducerReport.reduce(state, ThreadEvent.ReportPost(reply.id))
 }
 
 /**

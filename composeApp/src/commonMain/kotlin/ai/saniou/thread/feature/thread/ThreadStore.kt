@@ -209,23 +209,57 @@ class ThreadStore(
 
             is ThreadEffect.OpenExternal -> dependencies.openExternal(effect.url)
                 .onFailure { notify(it.message ?: "无法打开链接") }
-            is ThreadEffect.ReportPost -> scope.launch {
+            is ThreadEffect.LoadReportReasons -> scope.launch {
+                // A source with no server reason list is a real answer (Tieba opens the official
+                // page), so an empty list is reported as such rather than as a failure.
+                dependencies.reportReasons(mutableState.value.header?.topicId.orEmpty()).fold(
+                    onSuccess = { reasons ->
+                        emit(
+                            ThreadEvent.ReportReasonsLoaded(
+                                postId = effect.postId,
+                                reasons = reasons,
+                            ),
+                        )
+                    },
+                    onFailure = { error ->
+                        emit(
+                            ThreadEvent.ReportReasonsLoaded(
+                                postId = effect.postId,
+                                reasons = emptyList(),
+                                failure = error.message,
+                            ),
+                        )
+                    },
+                )
+            }
+
+            is ThreadEffect.SubmitReportPost -> scope.launch {
                 dependencies.reportPost(
                     mutableState.value.header?.topicId.orEmpty(),
                     effect.postId,
+                    effect.reasonId,
+                    effect.message,
                 ).fold(
                     onSuccess = { outcome ->
                         when (outcome) {
-                            ReportOutcome.Submitted -> notify("已提交举报")
+                            ReportOutcome.Submitted -> {
+                                emit(ThreadEvent.ReportSettled(effect.postId))
+                                notify("已提交举报")
+                            }
                             is ReportOutcome.OpenExternal -> dependencies
                                 .openExternal(outcome.url)
                                 .fold(
-                                    onSuccess = { notify("已打开官方举报页") },
-                                    onFailure = { notify(it.message ?: "无法打开官方举报页") },
+                                    onSuccess = {
+                                        emit(ThreadEvent.ReportSettled(effect.postId))
+                                        notify("已打开官方举报页")
+                                    },
+                                    onFailure = { error ->
+                                        emit(ThreadEvent.ReportFailed(error.message))
+                                    },
                                 )
                         }
                     },
-                    onFailure = { notify(it.message ?: "举报失败") },
+                    onFailure = { emit(ThreadEvent.ReportFailed(it.message)) },
                 )
             }
 

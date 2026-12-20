@@ -2,6 +2,7 @@ package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.thread.feature.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.feature.preview.PreviewTiebaCapabilities
 import ai.saniou.thread.feature.preview.previewThreadState
 import ai.saniou.thread.feature.channels.ChannelEvent
@@ -10,9 +11,13 @@ import ai.saniou.thread.feature.channels.ChannelState
 import ai.saniou.thread.feature.channels.testChannelSource
 import ai.saniou.thread.feature.channels.testChannels
 import ai.saniou.thread.feature.thread.PostKind
+import ai.saniou.thread.feature.thread.OpenExternalUrl
+import ai.saniou.thread.feature.thread.ReportReason
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadNestedReply
 import ai.saniou.thread.feature.thread.ThreadPost
+import ai.saniou.thread.feature.thread.ThreadReportState
+import ai.saniou.thread.feature.thread.ThreadWatchLevel
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -101,7 +106,12 @@ class ThreadReaderActionsTest {
         onNodeWithTag(ThreadPoOnlyTag).performClick()
         onNodeWithTag(ThreadReverseTag).performClick()
 
-        assertEquals(listOf(ThreadEvent.TogglePoOnly, ThreadEvent.ToggleReverse), events)
+        // The reader also reports the visible floors as read on first composition; the
+        // filter assertion is about the two chips the reader pressed.
+        assertEquals(
+            listOf(ThreadEvent.TogglePoOnly, ThreadEvent.ToggleReverse),
+            events.filterNot { it is ThreadEvent.MarkRead || it is ThreadEvent.AnchorChanged },
+        )
     }
 
     @Test
@@ -209,6 +219,111 @@ class ThreadReaderActionsTest {
         nodes[0].performClick()
         assertEquals(listOf("tieba" to "u1"), opened)
     }
+
+    @Test
+    fun theDeleteConfirmationIsMountedAndConfirmsTheTargetFloor() = runDesktopComposeUiTest {
+        val events = mutableListOf<ThreadEvent>()
+        val base = previewThreadState()
+        showReader(
+            state = base.copy(
+                posts = base.posts.map { it.copy(canDelete = true) },
+                deleteTargetPostId = base.posts[1].id,
+            ),
+            onEvent = { events += it },
+        )
+
+        onNodeWithTag(ThreadChannelsTestTags.Reader).assertExists()
+        onNodeWithTag(ReaderDeleteDialogTag).assertExists()
+        onNodeWithText("删除").performClick()
+
+        assertEquals(
+            ThreadEvent.ConfirmDeletePost(base.posts[1].id),
+            events.last { it !is ThreadEvent.MarkRead && it !is ThreadEvent.AnchorChanged },
+        )
+    }
+
+    @Test
+    fun theReportPickerIsMountedAndSubmitsTheChosenReason() = runDesktopComposeUiTest {
+        val events = mutableListOf<ThreadEvent>()
+        val base = previewThreadState()
+        showReader(
+            state = base.copy(
+                posts = base.posts.map { it.copy(canReport = true) },
+                report = ThreadReportState(
+                    postId = base.posts[1].id,
+                    authorLine = "bob · #2",
+                    reasons = listOf(
+                        ReportReason(id = 7, label = "垃圾内容"),
+                        ReportReason(id = 8, label = "其他"),
+                    ),
+                ),
+            ),
+            onEvent = { events += it },
+        )
+
+        onNodeWithTag(ReaderReportDialogTag).assertExists()
+        onNodeWithText("其他").performClick()
+        onNodeWithText("提交举报").performClick()
+
+        assertEquals(
+            ThreadEvent.SubmitReport(postId = base.posts[1].id, reasonId = 8, message = ""),
+            events.last { it !is ThreadEvent.MarkRead && it !is ThreadEvent.AnchorChanged },
+        )
+    }
+
+    @Test
+    fun theWatchLevelSheetIsMountedAndSendsThePickedLevel() = runDesktopComposeUiTest {
+        val events = mutableListOf<ThreadEvent>()
+        val base = previewThreadState(capabilities = PreviewDiscourseCapabilities)
+        showReader(
+            state = base.copy(watchSheetOpen = true),
+            onEvent = { events += it },
+        )
+
+        onNodeWithTag(ReaderWatchDialogTag).assertExists()
+        onNodeWithTag(readerWatchLevelTag(ThreadWatchLevel.Watching)).performClick()
+
+        assertEquals(
+            ThreadEvent.SetWatchLevel(ThreadWatchLevel.Watching),
+            events.last { it !is ThreadEvent.MarkRead && it !is ThreadEvent.AnchorChanged },
+        )
+    }
+
+    @Test
+    fun theTitleMenuCarriesTheTrackingAndNestedTogglesWhereTheSourceHasThem() =
+        runDesktopComposeUiTest {
+            val events = mutableListOf<ThreadEvent>()
+            val base = previewThreadState(capabilities = PreviewDiscourseCapabilities)
+            showReader(
+                state = base.copy(header = base.header?.copy(watchLevel = ThreadWatchLevel.Regular)),
+                onEvent = { events += it },
+            )
+
+            onNodeWithTag(ThreadTitleMenuTag).performClick()
+            waitForIdle()
+            onNodeWithText("跳到首条未读").performClick()
+            assertEquals(ThreadEvent.JumpToFirstUnread, events.last { it is ThreadEvent.JumpToFirstUnread })
+
+            onNodeWithTag(ThreadTitleMenuTag).performClick()
+            waitForIdle()
+            onNodeWithText("在浏览器打开").performClick()
+            assertEquals(OpenExternalUrl(base.header?.link.orEmpty()), events.last { it is OpenExternalUrl })
+
+            onNodeWithTag(ThreadTitleMenuTag).performClick()
+            waitForIdle()
+            onNodeWithText("关注级别：常规").performClick()
+            assertEquals(ThreadEvent.OpenWatchSheet, events.last { it is ThreadEvent.OpenWatchSheet })
+
+            onNodeWithTag(ThreadTitleMenuTag).performClick()
+            waitForIdle()
+            onNodeWithText("标记为未读").performClick()
+            assertEquals(ThreadEvent.MarkTopicUnread, events.last { it is ThreadEvent.MarkTopicUnread })
+
+            onNodeWithTag(ThreadTitleMenuTag).performClick()
+            waitForIdle()
+            onNodeWithText("隐藏楼中楼").performClick()
+            assertEquals(ThreadEvent.ToggleNestedVisible, events.last { it is ThreadEvent.ToggleNestedVisible })
+        }
 
     @Test
     fun theChannelHeaderRoutesToTheInForumSearch() = runDesktopComposeUiTest {

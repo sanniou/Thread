@@ -37,7 +37,12 @@ internal object ThreadReducerPost {
             ThreadEffect.Notify(event.message ?: "屏蔽本楼失败"),
         )
         is ThreadEvent.SharePost -> onSharePost(state, event.postId)
-        is ThreadEvent.ReportPost -> onReportPost(state, event.postId)
+        is ThreadEvent.ReportPost,
+        is ThreadEvent.ReportReasonsLoaded,
+        is ThreadEvent.SubmitReport,
+        is ThreadEvent.ReportSettled,
+        is ThreadEvent.ReportFailed,
+        ThreadEvent.DismissReport -> ThreadReducerReport.reduce(state, event)
         is ThreadEvent.BlockAuthor -> onBlockAuthor(state, event.postId)
         is ThreadEvent.BlockAuthorSucceeded -> onBlockAuthorSucceeded(state, event)
         is ThreadEvent.BlockAuthorFailed -> state.copy(menuPostId = null).reduction(
@@ -216,12 +221,6 @@ internal object ThreadReducerPost {
                 link = link,
             ),
         )
-    }
-
-    private fun onReportPost(state: ThreadState, postId: String): ThreadReduction {
-        val post = state.post(postId) ?: return state.reduction()
-        if (!state.dialect.supportsReport || !post.canReport) return state.reduction()
-        return state.copy(menuPostId = null).reduction(ThreadEffect.ReportPost(post.id))
     }
 
     private fun onBlockAuthor(state: ThreadState, postId: String): ThreadReduction {

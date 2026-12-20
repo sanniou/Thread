@@ -17,7 +17,7 @@ import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.feature.thread.ThreadState
-import ai.saniou.thread.feature.thread.ThreadJumpDialog
+import ai.saniou.thread.feature.thread.ThreadViewMode
 import ai.saniou.thread.feature.thread.ThreadReferenceSheet
 import ai.saniou.thread.feature.thread.ThreadStore
 import ai.saniou.thread.feature.thread.ShowNotice
@@ -55,6 +55,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -242,10 +244,37 @@ fun ThreadReaderPane(
                 state.isLocked -> LockedNotice()
             }
         }
-        // The title menu's jump reuses the reducer's own dialog; without this host it would
-        // be an event that changed a flag nobody draws.
+        // The reader's page-level dialogs. The reducer owns each flow; without these hosts a
+        // menu event would change a flag nobody draws (a delete that could never be confirmed,
+        // a report that went out with the server's first reason, a watch level that never saved).
         if (state.jumpDialogOpen) {
-            ThreadJumpDialog(state = state, onEvent = onEvent)
+            ReaderJumpDialog(state = state, onEvent = onEvent)
+        }
+        state.deleteTargetPostId?.let { targetId ->
+            ReaderDeleteDialog(
+                post = state.post(targetId),
+                onDismiss = { onEvent(ThreadEvent.DismissDelete) },
+                onConfirm = { onEvent(ThreadEvent.ConfirmDeletePost(targetId)) },
+            )
+        }
+        if (state.report.open) {
+            val report = state.report
+            ReaderReportDialog(
+                authorLine = report.authorLine,
+                reasons = report.reasons,
+                loading = report.loading || report.submitting,
+                error = report.error,
+                onDismiss = { onEvent(ThreadEvent.DismissReport) },
+                onSubmit = { reasonId, message ->
+                    report.postId?.let { id ->
+                        onEvent(ThreadEvent.SubmitReport(id, reasonId, message))
+                    }
+                },
+                requiresReason = report.requiresReason,
+            )
+        }
+        if (state.watchSheetOpen) {
+            ReaderWatchDialog(state = state, onEvent = onEvent)
         }
         // A `>>No.N` reference to another topic (or an unloaded page) keeps its real content
         // here instead of refusing with 引用不可用.
@@ -323,6 +352,31 @@ internal fun ReaderFloors(
         } else {
             listState.animateScrollToItem(index + 1)
         }
+    }
+    // Reading position and 已读: the row the reader actually landed on becomes the anchor (so
+    // re-entry resumes there) and the visible floors are reported once. Only the flat stream
+    // reports — a tree or an in-topic search hit list has no floor index to resume into.
+    val canReportRead = state.viewMode == ThreadViewMode.Flat && !state.topicSearch.active
+    LaunchedEffect(listState, canReportRead) {
+        if (!canReportRead) return@LaunchedEffect
+        snapshotFlow<Pair<Int, List<Int>>?> {
+            val info = listState.layoutInfo
+            val first = info.visibleItemsInfo.firstOrNull()?.index ?: return@snapshotFlow null
+            val indices = info.visibleItemsInfo.map { it.index - 1 }
+            (first - 1) to indices.filter { it in posts.indices }
+        }
+            .distinctUntilChanged()
+            .collect { snapshot ->
+                val (firstIndex, visible) = snapshot ?: return@collect
+                val firstPost = posts.getOrNull(firstIndex)
+                if (firstPost != null && state.anchorPostId != firstPost.id) {
+                    onEvent(ThreadEvent.AnchorChanged(firstPost.id))
+                }
+                val unread = visible.mapNotNull { posts.getOrNull(it)?.id }
+                    .filterNot { it in state.readPostIds }
+                    .toSet()
+                if (unread.isNotEmpty()) onEvent(ThreadEvent.MarkRead(unread))
+            }
     }
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(

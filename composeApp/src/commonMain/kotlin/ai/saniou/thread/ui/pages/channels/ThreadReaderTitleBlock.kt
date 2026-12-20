@@ -18,6 +18,7 @@ import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.feature.dialect.PostIdentity
+import ai.saniou.thread.feature.thread.OpenExternalUrl
 import ai.saniou.thread.feature.thread.PostKind
 import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.feature.thread.ThreadEvent
@@ -318,8 +319,9 @@ private fun TitleMetric(
 }
 
 /**
- * Title-level ⋯ menu: only the actions the reader already ships — jump, report and the
- * bookmark toggle. It is hidden when none of them is available, so it is never a dead glyph.
+ * Title-level ⋯ menu: every topic-level action the reader already ships, each gated on the
+ * source capability or server payload that makes it real. Hidden when none applies, so it is
+ * never a dead glyph.
  */
 @Composable
 private fun TitleMenu(
@@ -334,7 +336,15 @@ private fun TitleMenu(
     val canReport = state.dialect.supportsReport && original?.canReport == true
     val canSave = state.dialect.supportsSave && original != null
     val hasLink = state.header?.link?.isNotBlank() == true
-    if (!canJump && !canReport && !canSave && !hasLink && state.subscribed == null) return
+    val assignment = state.header?.assignment?.takeIf { it.canAssign }
+    val canNested = state.dialect.showsNestedReplies
+    val canTracking = state.dialect.supportsTracking && state.header != null
+    val hasUnread = state.firstUnreadPostId != null
+    if (!canJump && !canReport && !canSave && !hasLink && state.subscribed == null &&
+        !hasUnread && assignment == null && !canNested && !canTracking
+    ) {
+        return
+    }
     var open by remember { mutableStateOf(false) }
     Box {
         ThreadIconButton(
@@ -352,10 +362,16 @@ private fun TitleMenu(
                 properties = PopupProperties(focusable = true),
             ) {
                 ThreadSurface(
-                    modifier = Modifier.width(168.dp),
+                    modifier = Modifier.width(188.dp),
                     level = ThreadSurfaceLevel.Raised,
                     contentPadding = spacing.s6,
                 ) {
+                    if (hasUnread) {
+                        TitleMenuRow("跳到首条未读") {
+                            open = false
+                            onEvent(ThreadEvent.JumpToFirstUnread)
+                        }
+                    }
                     if (hasLink) {
                         TitleMenuRow("分享主题") {
                             open = false
@@ -364,6 +380,12 @@ private fun TitleMenu(
                         TitleMenuRow("复制链接") {
                             open = false
                             onEvent(ThreadEvent.CopyThreadLink)
+                        }
+                        TitleMenuRow("在浏览器打开") {
+                            open = false
+                            // Only a link the source really delivered; a blank URL is refused
+                            // by the reducer instead of opening an empty tab.
+                            onEvent(OpenExternalUrl(state.header?.link.orEmpty()))
                         }
                     }
                     if (canJump) {
@@ -396,6 +418,34 @@ private fun TitleMenu(
                         TitleMenuRow(if (subscribed) "取消订阅" else "订阅主题") {
                             open = false
                             onEvent(ThreadEvent.ToggleSubscription)
+                        }
+                    }
+                    assignment?.let { current ->
+                        TitleMenuRow(if (current.isAssigned) "取消指派" else "认领此话题") {
+                            open = false
+                            onEvent(
+                                if (current.isAssigned) {
+                                    ThreadEvent.ReleaseTopic
+                                } else {
+                                    ThreadEvent.ClaimTopic
+                                },
+                            )
+                        }
+                    }
+                    if (canNested) {
+                        TitleMenuRow(if (state.nestedVisible) "隐藏楼中楼" else "显示楼中楼") {
+                            open = false
+                            onEvent(ThreadEvent.ToggleNestedVisible)
+                        }
+                    }
+                    if (canTracking) {
+                        TitleMenuRow("关注级别：${state.header?.watchLevel?.label ?: "常规"}") {
+                            open = false
+                            onEvent(ThreadEvent.OpenWatchSheet)
+                        }
+                        TitleMenuRow("标记为未读") {
+                            open = false
+                            onEvent(ThreadEvent.MarkTopicUnread)
                         }
                     }
                 }

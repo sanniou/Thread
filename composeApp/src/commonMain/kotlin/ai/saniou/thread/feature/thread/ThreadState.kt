@@ -131,6 +131,28 @@ data class BookmarkUpdateOffer(
     val newestFloor: Long,
 )
 
+/**
+ * 举报面板: the target being reported and the server's own reason list.
+ *
+ * The reducer owns the flow so a failed submit keeps the reader's choice and message in the
+ * sheet; [postId] being non-null is what makes the dialog visible at all.
+ */
+@Immutable
+data class ThreadReportState(
+    val postId: String? = null,
+    /** Author + floor line shown under the dialog title. */
+    val authorLine: String = "",
+    val reasons: List<ReportReason> = emptyList(),
+    val loading: Boolean = false,
+    val submitting: Boolean = false,
+    val error: String? = null,
+) {
+    val open: Boolean get() = postId != null
+
+    /** A non-empty list means the reader must pick one; an empty list lets the source choose. */
+    val requiresReason: Boolean get() = reasons.isNotEmpty()
+}
+
 @Immutable
 data class ThreadState(
     val header: ThreadHeader? = null,
@@ -220,6 +242,8 @@ data class ThreadState(
     val composer: ComposerState = ComposerState(),
     val menuPostId: String? = null,
     val deleteTargetPostId: String? = null,
+    /** 举报面板 state; [ThreadReportState.open] draws the dialog. */
+    val report: ThreadReportState = ThreadReportState(),
     /** Floors with a 恢复 request in flight; the menu disables a second one. */
     val recoveringPostIds: Set<String> = emptySet(),
     val jumpDialogOpen: Boolean = false,

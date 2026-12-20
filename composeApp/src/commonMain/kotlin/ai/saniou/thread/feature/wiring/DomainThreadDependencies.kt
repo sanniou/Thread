@@ -234,6 +234,15 @@ class DomainThreadDependencies(
      */
     private val postFloors = mutableMapOf<String, Map<String, Long>>()
 
+    /**
+     * The reader's PO/倒序 mode at the last load of each topic.
+     *
+     * `markRead` writes the resume position together with these two flags, and the page's
+     * MarkRead event does not carry them; keeping them per topic here is what makes a resumed
+     * history row reopen in the mode it was left in.
+     */
+    private val readModes = mutableMapOf<String, Pair<Boolean, Boolean>>()
+
     /** PM participant management; unsupported for sources without the capability. */
     private val pm = ThreadPmPort(
         registry = registry,
@@ -250,6 +259,9 @@ class DomainThreadDependencies(
     override suspend fun loadThread(request: ThreadRequest): Result<ThreadPageData> = try {
         activeSourceId = request.sourceId
         topicSources[request.topicId] = request.sourceId
+        // The reader's own PO/倒序 mode at this visit; the history row's resume position is
+        // written with the same two flags so reopening lands in the mode it was left in.
+        readModes[request.topicId] = request.poOnly to request.reverse
         val readerId = readerIdFor(request.sourceId)
         // Metadata and detail are independent: a detail failure must not hide replies.
         val metadata = try {
@@ -307,6 +319,7 @@ class DomainThreadDependencies(
         if (metadata == null && topic == null && tokenPage.items.isEmpty()) {
             return Result.failure(IllegalStateException("帖子不存在或加载失败"))
         }
+        recordVisit(request.sourceId, topic)
         Result.success(
             buildTokenPage(
                 request = request,
@@ -365,6 +378,7 @@ class DomainThreadDependencies(
             jumpCapability = source.pagingProfile(PagingSurfaces.TOPIC)?.jump,
             readerId = readerId,
         )
+        recordVisit(source.id, topic)
         return Result.success(data.copy(focusPostId = focusId))
     }
 
@@ -425,6 +439,7 @@ class DomainThreadDependencies(
         }.getOrThrow()
 
         val now = nowMs()
+        recordVisit(request.sourceId, window.topic)
         val header = window.topic?.let { topic ->
             buildThreadHeader(
                 request = request,
@@ -1235,6 +1250,16 @@ class DomainThreadDependencies(
                 // Retried on the next MarkRead.
             }
         }
+        // The resume position of the local history row: the floor the reader is looking at,
+        // with the PO/倒序 mode it was read in. Best-effort — a missing row (the visit write
+        // failed) is left alone by the repository, never invented here.
+        val floor = postFloors[topicId]?.get(last)
+        val (poOnly, reverse) = readModes[topicId] ?: (false to false)
+        historyRepository?.let { history ->
+            runCatching {
+                history.updateHistoryPosition(sourceId, topicId, floor, poOnly, reverse)
+            }
+        }
         return try {
             topicRepository.updateTopicLastReadCommentId(sourceId, topicId, last)
             Result.success(Unit)
@@ -1242,6 +1267,26 @@ class DomainThreadDependencies(
             throw cancelled
         } catch (error: Throwable) {
             Result.failure(error)
+        }
+    }
+
+    /**
+     * Records this visit in the local history.
+     *
+     * The row is what the Home 继续阅读 / History list read back; without it the reader's
+     * topic detail is never persisted anywhere. A failure is swallowed: reading must not
+     * fail because history could not be written.
+     */
+    private suspend fun recordVisit(sourceId: String, topic: Topic?) {
+        val repository = historyRepository ?: return
+        if (topic == null) return
+        runCatching {
+            repository.addToHistory(
+                ai.saniou.thread.domain.model.history.HistoryPost(
+                    post = topic,
+                    accessTime = Clock.System.now(),
+                ),
+            )
         }
     }
 

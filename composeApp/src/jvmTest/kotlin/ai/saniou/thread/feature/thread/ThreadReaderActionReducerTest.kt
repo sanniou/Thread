@@ -88,12 +88,99 @@ class ThreadReaderActionReducerTest {
     }
 
     @Test
-    fun reportingANestedReplyUsesThatReplyId() {
+    fun reportingANestedReplyOpensThePickerForThatReplyId() {
         val reduction = ThreadReducer.reduce(
             state(),
             ThreadEvent.ReportNestedReply(postId = "r2", replyId = "r2-1"),
         )
-        assertEquals(listOf(ThreadEffect.ReportPost("r2-1")), reduction.effects)
+        assertEquals("r2-1", reduction.state.report.postId)
+        assertTrue(reduction.state.report.loading)
+        assertEquals(
+            listOf(ThreadEffect.LoadReportReasons("r2-1")),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun reportingAFloorOpensThePickerForThatFloor() {
+        val base = state()
+        val post = base.posts.single().copy(canReport = true)
+        val reduction = ThreadReducer.reduce(
+            base.copy(posts = listOf(post)),
+            ThreadEvent.ReportPost(post.id),
+        )
+        assertEquals(post.id, reduction.state.report.postId)
+        assertEquals(
+            listOf(ThreadEffect.LoadReportReasons(post.id)),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun submittingTheReportSendsTheChosenReasonAndMessage() {
+        val base = state().let { current ->
+            val post = current.posts.single().copy(canReport = true)
+            current.copy(posts = listOf(post))
+        }
+        val opened = ThreadReducer.reduce(base, ThreadEvent.ReportPost("r2")).state
+        val loaded = ThreadReducer.reduce(
+            opened,
+            ThreadEvent.ReportReasonsLoaded(
+                postId = "r2",
+                reasons = listOf(
+                    ReportReason(id = 7, label = "垃圾内容"),
+                    ReportReason(id = 8, label = "其他"),
+                ),
+            ),
+        ).state
+        val reduction = ThreadReducer.reduce(
+            loaded,
+            ThreadEvent.SubmitReport(postId = "r2", reasonId = 8, message = "  广告  "),
+        )
+        assertEquals(
+            listOf(ThreadEffect.SubmitReportPost(postId = "r2", reasonId = 8, message = "广告")),
+            reduction.effects,
+        )
+        assertTrue(reduction.state.report.submitting)
+    }
+
+    @Test
+    fun aReasonThatNeedsAMessageBlocksSubmitUntilItIsWritten() {
+        val base = state().let { current ->
+            val post = current.posts.single().copy(canReport = true)
+            current.copy(posts = listOf(post))
+        }
+        val opened = ThreadReducer.reduce(base, ThreadEvent.ReportPost("r2")).state
+        val loaded = ThreadReducer.reduce(
+            opened,
+            ThreadEvent.ReportReasonsLoaded(
+                postId = "r2",
+                reasons = listOf(ReportReason(id = 9, label = "侵权", requiresMessage = true)),
+            ),
+        ).state
+        val blocked = ThreadReducer.reduce(
+            loaded,
+            ThreadEvent.SubmitReport(postId = "r2", reasonId = 9),
+        )
+        assertTrue(blocked.effects.isEmpty())
+        assertEquals("该理由需要补充说明", blocked.state.report.error)
+        assertTrue(blocked.state.report.open)
+    }
+
+    @Test
+    fun aFailedReportKeepsTheSheetOpenWithTheServerMessage() {
+        val base = state().let { current ->
+            val post = current.posts.single().copy(canReport = true)
+            current.copy(posts = listOf(post))
+        }
+        val opened = ThreadReducer.reduce(base, ThreadEvent.ReportPost("r2")).state
+        val failed = ThreadReducer.reduce(
+            opened,
+            ThreadEvent.ReportFailed("服务器拒绝"),
+        ).state
+        assertTrue(failed.report.open)
+        assertFalse(failed.report.submitting)
+        assertEquals("服务器拒绝", failed.report.error)
     }
 
     @Test

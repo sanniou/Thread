@@ -229,6 +229,28 @@ sealed interface ThreadEvent {
     ) : ThreadEvent
     data class SharePost(val postId: String) : ThreadEvent
     data class ReportPost(val postId: String) : ThreadEvent
+
+    /** The server's flag reasons arrived for the open report picker. */
+    data class ReportReasonsLoaded(
+        val postId: String,
+        val reasons: List<ReportReason>,
+        val failure: String? = null,
+    ) : ThreadEvent
+
+    /** The reader confirmed the picker with a reason (null = let the source choose). */
+    data class SubmitReport(
+        val postId: String,
+        val reasonId: Int?,
+        val message: String = "",
+    ) : ThreadEvent
+
+    /** The report call finished (a source that opens its own page does so in the store). */
+    data class ReportSettled(val postId: String) : ThreadEvent
+
+    /** The report call failed; the sheet stays open with the server's own message. */
+    data class ReportFailed(val message: String? = null) : ThreadEvent
+
+    data object DismissReport : ThreadEvent
     data class BlockAuthor(val postId: String) : ThreadEvent
 
     /** 屏蔽单楼: a POST-scoped local rule that hides exactly this floor. */
@@ -711,7 +733,15 @@ sealed interface ThreadEffect {
         val sourceId: String,
         val topicId: String,
     ) : ThreadEffect
-    data class ReportPost(val postId: String) : ThreadEffect
+    /** Fetch the site's own flag reasons for the open report picker. */
+    data class LoadReportReasons(val postId: String) : ThreadEffect
+
+    /** Submit the reader's chosen reason and optional message. */
+    data class SubmitReportPost(
+        val postId: String,
+        val reasonId: Int?,
+        val message: String? = null,
+    ) : ThreadEffect
     data class DeletePost(val postId: String) : ThreadEffect
     /** `PostActionConnector.recoverPost`; a source without the endpoint fails honestly. */
     data class RecoverPost(val postId: String) : ThreadEffect

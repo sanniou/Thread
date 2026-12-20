@@ -72,7 +72,7 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
     val spacing = ThreadTheme.spacing
     val composer = state.composer
     val dialect = state.dialect
-    val canSend = composer.canSend(dialect, state.isLocked)
+    val canSend = composer.canSubmit(dialect, state.isLocked) && !composer.previewOpen
     val limit = dialect.maxPostLength
     val overLimit = composer.isOverLimit(dialect)
     Box(
@@ -103,11 +103,15 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.s6),
             ) {
+                // An in-place edit replaces the reply targets: one buffer, one mode.
+                if (composer.isEditing) {
+                    ComposerEditingChip(state = state, composer = composer, onEvent = onEvent)
+                }
                 // A reference dialect (NMB) quotes with `>>No.<id>` in the body: its chip names
                 // that reference instead of an `@name` the source never addresses.
                 val targetChip = composer.replyToName?.let { "回复 @$it" }
                     ?: composer.quoteLabel?.takeIf { dialect.quotesByReference }
-                if (targetChip != null) {
+                if (targetChip != null && !composer.isEditing) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing.s8),
@@ -152,6 +156,13 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                     }
                 }
                 // One dock row, exactly like the board: icon group · white pill field · blue send.
+                ComposerAttachmentChips(composer = composer, onEvent = onEvent)
+                if (composer.poll != null) {
+                    ComposerPollSection(composer = composer, state = state, onEvent = onEvent)
+                }
+                if (composer.expanded) {
+                    ComposerOptionsRow(composer = composer, state = state, onEvent = onEvent)
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -183,26 +194,49 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                             onClick = { onEvent(ThreadEvent.ToggleComposerPreview) },
                         )
                     }
-                    ThreadField(
-                        value = composer.text,
-                        onValueChange = { text -> onEvent(ThreadEvent.DraftChanged(text)) },
-                        modifier = Modifier.weight(1f),
-                        type = ThreadFieldType.SingleLine,
-                        placeholder = "说点什么…",
-                        errorMessage = composer.error,
-                        enabled = !composer.sending,
-                        fieldContentDescription = "回复内容",
-                        trailing = if (dialect.supportsEmoticonTokens) {
-                            {
-                                FieldEmojiGlyph(
-                                    enabled = !composer.sending,
-                                    onClick = { onEvent(ThreadEvent.ToggleEmojiPicker) },
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    )
+                    if (composer.expanded) {
+                        DockIcon(
+                            icon = ThreadIconName.OpenInNew,
+                            description = "全屏编辑",
+                            enabled = !composer.sending,
+                            onClick = { onEvent(ThreadEvent.ToggleComposerFullscreen) },
+                        )
+                    }
+                    if (composer.previewOpen) {
+                        ComposerPreview(composer = composer, modifier = Modifier.weight(1f))
+                    } else {
+                        ThreadField(
+                            value = composer.text,
+                            onValueChange = { text ->
+                                if (!composer.expanded) onEvent(ThreadEvent.ExpandComposer)
+                                onEvent(ThreadEvent.DraftChanged(text))
+                            },
+                            modifier = Modifier.weight(1f),
+                            type = if (composer.expanded) {
+                                ThreadFieldType.Multiline
+                            } else {
+                                ThreadFieldType.SingleLine
+                            },
+                            placeholder = when {
+                                composer.isEditing -> "编辑帖子内容…"
+                                composer.replyToName != null -> "回复 @${composer.replyToName}…"
+                                else -> "说点什么…"
+                            },
+                            errorMessage = composer.error,
+                            enabled = !composer.sending,
+                            fieldContentDescription = "回复内容",
+                            trailing = if (dialect.supportsEmoticonTokens) {
+                                {
+                                    FieldEmojiGlyph(
+                                        enabled = !composer.sending,
+                                        onClick = { onEvent(ThreadEvent.ToggleEmojiPicker) },
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                     // The counter is a warning, not a readout: it appears only near the ceiling.
                     if (limit != null && limit - composer.text.length <= 20) {
                         BasicText(
@@ -220,8 +254,23 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                         onClick = { onEvent(ThreadEvent.SendReply) },
                     )
                 }
+                if (composer.expanded) {
+                    if (composer.emojiOpen) {
+                        ComposerEmojiPanel(composer = composer, onEvent = onEvent)
+                    }
+                    ComposerDraftStatusLabel(composer = composer)
+                }
             }
         }
+    }
+    if (composer.warningOpen) {
+        ComposerWarningDialog(
+            onDismiss = { onEvent(ThreadEvent.ComposerWarningDismissed) },
+            onConfirm = { onEvent(ThreadEvent.ComposerWarningConfirmed) },
+        )
+    }
+    if (composer.fullscreen) {
+        ComposerFullscreenDialog(state = state, onEvent = onEvent)
     }
 }
 
