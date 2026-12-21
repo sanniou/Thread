@@ -1,6 +1,6 @@
 package ai.saniou.thread.ui.pages.channels
 
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.thread.feature.RecordingToastSink
 import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
@@ -337,7 +337,7 @@ class ThreadReaderInteractionsTest {
     fun aDesktopBodyHoldCopiesThePlainTextAndSaysCopied() =
         runDesktopComposeUiTest(width = 1440, height = 900) {
             val threads = WorkspaceThreadDependencies(page = { Result.success(page()) })
-            val toast = ThreadToastHostState()
+            val toast = RecordingToastSink()
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
                     ThreadReaderHost(

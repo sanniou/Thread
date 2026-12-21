@@ -14,6 +14,7 @@ import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.feature.thread.ComposerState
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadState
 import androidx.compose.foundation.Canvas
@@ -31,7 +32,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Path
@@ -75,6 +79,7 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
     val canSend = composer.canSubmit(dialect, state.isLocked) && !composer.previewOpen
     val limit = dialect.maxPostLength
     val overLimit = composer.isOverLimit(dialect)
+    var phrasesOpen by remember(state.header?.topicId) { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -162,6 +167,30 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                 }
                 if (composer.expanded) {
                     ComposerOptionsRow(composer = composer, state = state, onEvent = onEvent)
+                    ComposerSuggestions(composer = composer, state = state, onEvent = onEvent)
+                    if (phrasesOpen) {
+                        ComposerPhrasesRow(composer = composer, onEvent = onEvent)
+                    }
+                }
+                if (composer.error != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+                    ) {
+                        BasicText(
+                            text = composer.error,
+                            style = typography.meta.copy(color = colors.danger),
+                            modifier = Modifier.weight(1f),
+                        )
+                        ThreadIconButton(
+                            contentDescription = "关闭错误提示",
+                            onClick = { onEvent(ThreadEvent.DismissComposerError) },
+                            variant = ThreadIconButtonVariant.Plain,
+                            size = ThreadIconButtonSize.Small,
+                        ) {
+                            ThreadIcon(name = ThreadIconName.Close)
+                        }
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -170,12 +199,20 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                 ) {
                     // Only the tools the dialect really accepts: a glyph that opens nothing is
                     // the kind of decoration the board never shows.
-                    if (dialect.supportsMediaAttachments || dialect.supportsComposer) {
+                    if (dialect.maxAttachments > 0) {
+                        DockIcon(
+                            icon = ThreadIconName.Attachment,
+                            description = "添加附件",
+                            enabled = !composer.sending && composer.canAddAttachment(dialect),
+                            onClick = { onEvent(ThreadEvent.OpenAttachments) },
+                        )
+                    }
+                    if (dialect.supportsMediaAttachments) {
                         DockIcon(
                             icon = ThreadIconName.Image,
-                            description = "附件与图片",
-                            enabled = !composer.sending,
-                            onClick = { onEvent(ThreadEvent.OpenAttachments) },
+                            description = "添加图片或视频",
+                            enabled = !composer.sending && composer.canAddAttachment(dialect),
+                            onClick = { onEvent(ThreadEvent.OpenMedia) },
                         )
                     }
                     if (dialect.supportsMentions) {
@@ -196,10 +233,22 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                     }
                     if (composer.expanded) {
                         DockIcon(
+                            icon = ThreadIconName.Toc,
+                            description = "常用语",
+                            enabled = !composer.sending,
+                            onClick = { phrasesOpen = !phrasesOpen },
+                        )
+                        DockIcon(
                             icon = ThreadIconName.OpenInNew,
                             description = "全屏编辑",
                             enabled = !composer.sending,
                             onClick = { onEvent(ThreadEvent.ToggleComposerFullscreen) },
+                        )
+                        DockIcon(
+                            icon = ThreadIconName.ChevronLeft,
+                            description = "收起编辑区",
+                            enabled = !composer.sending,
+                            onClick = { onEvent(ThreadEvent.CollapseComposer) },
                         )
                     }
                     if (composer.previewOpen) {
@@ -210,6 +259,7 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                             onValueChange = { text ->
                                 if (!composer.expanded) onEvent(ThreadEvent.ExpandComposer)
                                 onEvent(ThreadEvent.DraftChanged(text))
+                                onComposerTextQueries(text, dialect.supportsMentions, dialect.supportsHashtags, onEvent)
                             },
                             modifier = Modifier.weight(1f),
                             type = if (composer.expanded) {

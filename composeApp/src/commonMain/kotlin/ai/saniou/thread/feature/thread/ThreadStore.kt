@@ -180,6 +180,19 @@ class ThreadStore(
                     .onFailure { emit(ThreadEvent.SaveFailed(effect.postId, it.message)) }
             }
 
+            is ThreadEffect.SaveReadLater -> scope.launch {
+                dependencies.saveReadLater(
+                    sourceId = effect.sourceId,
+                    topicId = effect.topicId,
+                    title = effect.title,
+                    excerpt = effect.excerpt,
+                    url = effect.url,
+                ).fold(
+                    onSuccess = { notify("已加入稍后读") },
+                    onFailure = { notify(it.message ?: "保存稍后读失败") },
+                )
+            }
+
             is ThreadEffect.SetSubscription -> scope.launch {
                 dependencies.toggleSubscription(effect.topicId, effect.subscribed).fold(
                     onSuccess = {

@@ -46,6 +46,7 @@ object ThreadReducer {
         is ThreadEvent.AssignmentFailed -> state.copy(
             bannerMessage = event.message ?: "指派失败",
         ).reduction(ThreadEffect.Notify(event.message ?: "指派失败"))
+        ThreadEvent.SaveReadLater -> onSaveReadLater(state)
         is ThreadEvent.LoadFailed -> onLoadFailed(state, event)
         ThreadEvent.Refresh -> reload(state, ThreadPageLoad.Refresh)
         ThreadEvent.Retry -> reload(state.clearErrors(), ThreadPageLoad.Refresh)
@@ -623,4 +624,25 @@ object ThreadReducer {
         val id = threadFocusEdge(posts.map { it.id }, last) ?: return reduction()
         return withScroll(id).reduction()
     }
+    private fun onSaveReadLater(state: ThreadState): ThreadReduction {
+        val header = state.header ?: return state.reduction()
+        val original = state.posts.firstOrNull { it.kind == PostKind.Original }
+        val title = header.title.takeIf { it.isNotBlank() }
+            ?: original?.body?.lineSequence()?.joinToString(" ")?.take(80)?.takeIf { it.isNotBlank() }
+        if (title.isNullOrBlank() || header.topicId.isBlank()) {
+            return state.reduction(ThreadEffect.Notify("该主题没有可保存的标题"))
+        }
+        val excerpt = original?.body
+            ?.lineSequence()?.joinToString(" ")?.take(120)?.takeIf { it.isNotBlank() }
+        return state.reduction(
+            ThreadEffect.SaveReadLater(
+                sourceId = header.sourceId,
+                topicId = header.topicId,
+                title = title,
+                excerpt = excerpt,
+                url = header.link.takeIf { it.isNotBlank() },
+            ),
+        )
+    }
+
 }

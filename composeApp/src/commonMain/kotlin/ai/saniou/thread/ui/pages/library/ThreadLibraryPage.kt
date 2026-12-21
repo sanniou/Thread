@@ -111,6 +111,8 @@ class ThreadLibraryDependencies(
     val bookmarkDependencies: LibraryDependencies? = null,
     /** Opens one bookmark row (a topic/floor/article); null keeps the row static. */
     val onOpenBookmark: ((LibraryItem) -> Unit)? = null,
+    /** Opens one read-later row when its stored target is routable; null keeps it static. */
+    val onOpenReadLater: ((ReadLaterItem) -> Unit)? = null,
 )
 
 private sealed interface LibraryRow {
@@ -459,6 +461,9 @@ fun ThreadLibraryPage(
                                         item = row.item,
                                         sourceLabel = dependencies.sourceLabel,
                                         nowMs = nowMs,
+                                        onClick = dependencies.onOpenReadLater?.let { open ->
+                                            { open(row.item) }
+                                        },
                                     )
                                 }
                             }

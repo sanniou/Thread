@@ -1,47 +1,13 @@
 package ai.saniou.thread.feature.compose
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
 import kotlin.time.TimeSource
-import ai.saniou.coreui.components.primitives.ThreadMinTouchTarget
-import ai.saniou.coreui.components.primitives.threadFocusRing
-import ai.saniou.coreui.components.primitives.threadKeyboardFocus
-import ai.saniou.coreui.components.theme.ThreadTheme
-
-/** Field grammar: the dock is borderless, the full compose page is boxed. */
-enum class ComposerFieldAppearance { Composer, Boxed }
 
 /**
  * The composer's text buffer plus its caret.
@@ -227,138 +193,6 @@ class ComposerTextState(
         val start = value.selection.start.coerceIn(0, text.length)
         val end = value.selection.end.coerceIn(0, text.length)
         value = TextFieldValue(text = text, selection = TextRange(start, end))
-    }
-}
-
-@Composable
-fun rememberComposerTextState(text: String): ComposerTextState {
-    val state = remember { ComposerTextState(text) }
-    LaunchedEffect(text) { state.sync(text) }
-    return state
-}
-
-/**
- * One composer input with a real caret and selection.
- *
- * [onValueChange] receives the whole new value (text + selection) so the surface can decide
- * whether an autocomplete trigger opened; [onTextChange] is the plain text for the reducer's
- * draft autosave. Both are called together by the field.
- */
-@Composable
-fun ComposerField(
-    state: ComposerTextState,
-    onTextChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String? = null,
-    label: String? = null,
-    enabled: Boolean = true,
-    singleLine: Boolean = false,
-    appearance: ComposerFieldAppearance = ComposerFieldAppearance.Composer,
-    error: String? = null,
-    minHeight: Int = 44,
-    maxHeight: Int = 160,
-    imeAction: ImeAction = ImeAction.Default,
-    contentDescription: String? = null,
-    /** Extra modifiers for the inner text field (test tags, focus, IME actions). */
-    fieldModifier: Modifier = Modifier,
-    onValueChange: ((ComposerTextState) -> Unit)? = null,
-) {
-    val colors = ThreadTheme.colors
-    val spacing = ThreadTheme.spacing
-    val typography = ThreadTheme.typography
-    val radii = ThreadTheme.radii
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    val hovered by interactionSource.collectIsHoveredAsState()
-    val keyboardFocus = threadKeyboardFocus(focused)
-    val shape = RoundedCornerShape(radii.sm)
-    val fill = when {
-        !enabled -> Color.Transparent
-        appearance == ComposerFieldAppearance.Composer ->
-            if (hovered) colors.surfaceSunken else Color.Transparent
-
-        else -> if (hovered) colors.surfaceSunken else colors.surface
-    }
-    val borderColor = when {
-        error != null -> colors.danger
-        focused -> colors.accent
-        appearance == ComposerFieldAppearance.Composer -> Color.Transparent
-        else -> colors.controlLine
-    }
-    val textStyle = typography.postBody.copy(
-        color = if (enabled) colors.ink else colors.inkDisabled,
-    )
-
-    Column(modifier = modifier) {
-        if (label != null) {
-            Text(
-                text = label,
-                style = typography.meta,
-                color = if (error != null) colors.danger else colors.inkSecondary,
-                maxLines = 1,
-                modifier = Modifier.padding(bottom = spacing.s1),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = ThreadMinTouchTarget)
-                .padding(vertical = 1.dp)
-                .threadFocusRing(
-                    visible = keyboardFocus,
-                    cornerRadius = radii.sm,
-                    color = colors.focusRing,
-                )
-                .clip(shape)
-                .background(fill)
-                .then(
-                    if (borderColor != Color.Transparent) {
-                        Modifier.border(1.dp, borderColor, shape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .hoverable(interactionSource = interactionSource, enabled = enabled)
-                .padding(horizontal = spacing.s3, vertical = spacing.s2),
-        ) {
-            if (state.text.isEmpty() && placeholder != null) {
-                Text(
-                    text = placeholder,
-                    style = textStyle.copy(color = colors.inkMuted),
-                    maxLines = if (singleLine) 1 else 2,
-                )
-            }
-            BasicTextField(
-                value = state.value,
-                onValueChange = { next ->
-                    state.onValueChange(next)
-                    onTextChange(next.text)
-                    onValueChange?.invoke(state)
-                },
-                modifier = fieldModifier
-                    .fillMaxWidth()
-                    .heightIn(min = minHeight.dp, max = maxHeight.dp)
-                    .semantics {
-                        if (error != null) error(error)
-                        if (contentDescription != null) this.contentDescription = contentDescription
-                    },
-                enabled = enabled,
-                textStyle = textStyle,
-                singleLine = singleLine,
-                maxLines = if (singleLine) 1 else Int.MAX_VALUE,
-                keyboardOptions = KeyboardOptions(imeAction = imeAction),
-                interactionSource = interactionSource,
-                cursorBrush = SolidColor(colors.accent),
-            )
-        }
-        if (error != null) {
-            Text(
-                text = error,
-                style = typography.meta,
-                color = colors.danger,
-                modifier = Modifier.padding(top = spacing.s1),
-            )
-        }
     }
 }
 

@@ -154,6 +154,9 @@ sealed interface ThreadEvent {
     data class ToggleSaved(val postId: String) : ThreadEvent
     data class SaveFailed(val postId: String, val message: String? = null) : ThreadEvent
 
+    /** 稍后读: stores this topic as a read-later pointer in the shelf. */
+    data object SaveReadLater : ThreadEvent
+
     /** NMB cloud subscription of this topic was read or written. */
     data class SubscriptionLoaded(val subscribed: Boolean) : ThreadEvent
     data object ToggleSubscription : ThreadEvent
@@ -705,6 +708,15 @@ sealed interface ThreadEffect {
         val liked: Boolean,
     ) : ThreadEffect
     data class SetSaved(val postId: String, val saved: Boolean) : ThreadEffect
+
+    /** 稍后读 pointer write; [title] and [excerpt] are the topic's own words. */
+    data class SaveReadLater(
+        val sourceId: String,
+        val topicId: String,
+        val title: String,
+        val excerpt: String? = null,
+        val url: String? = null,
+    ) : ThreadEffect
 
     /** Writes the NMB cloud subscription (`addFeed`/`delFeed`) for the open topic. */
     data class SetSubscription(val topicId: String, val subscribed: Boolean) : ThreadEffect

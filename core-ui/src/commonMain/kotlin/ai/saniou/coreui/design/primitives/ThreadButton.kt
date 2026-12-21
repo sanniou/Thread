@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +69,8 @@ fun ThreadButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     forcedState: ThreadControlState? = null,
+    /** Optional long-press companion (e.g. open the reaction palette from a like body). */
+    onLongClick: (() -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     contentDescription: String? = null,
@@ -100,12 +103,25 @@ fun ThreadButton(
         modifier = modifier
             .heightIn(min = ThreadLayout.minTouchTarget)
             .hoverable(interactionSource = interaction, enabled = state.interactive)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = state.interactive,
-                role = Role.Button,
-                onClick = onClick,
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        enabled = state.interactive,
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        enabled = state.interactive,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                },
             )
             .semantics {
                 if (!state.interactive) disabled()

@@ -449,3 +449,141 @@ internal fun ComposerDockPanel(
         }
     }
 }
+
+/**
+ * Dispatch the `@` / `#` token queries as the draft changes.
+ *
+ * The field is a plain text buffer, so the dock derives the token from the trailing run
+ * instead of asking an editor for its cursor. Empty means "close the suggestion row"; the
+ * reducer keeps the previous result until a non-empty query replaces it.
+ */
+internal fun onComposerTextQueries(
+    text: String,
+    supportsMentions: Boolean,
+    supportsHashtags: Boolean,
+    onEvent: (ThreadEvent) -> Unit,
+) {
+    if (supportsMentions) {
+        val mention = TRAILING_MENTION.find(text)?.groupValues?.get(1).orEmpty()
+        onEvent(ThreadEvent.ComposerPeopleQueryChanged(mention))
+    }
+    if (supportsHashtags) {
+        val tag = TRAILING_HASHTAG.find(text)?.groupValues?.get(1).orEmpty()
+        onEvent(ThreadEvent.ComposerTagQueryChanged(tag))
+    }
+}
+
+private val TRAILING_MENTION = Regex("(?:^|\\s)@([^\\s@]+)$")
+private val TRAILING_HASHTAG = Regex("(?:^|\\s)#([^\\s#]+)$")
+
+/** `@` / `#` autocomplete results under the expanded dock. */
+@Composable
+internal fun ComposerSuggestions(
+    composer: ComposerState,
+    state: ThreadState,
+    onEvent: (ThreadEvent) -> Unit,
+) {
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
+    if (composer.people.isNotEmpty() && state.dialect.supportsMentions) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = "成员",
+                style = typography.label.copy(color = colors.inkMuted),
+            )
+            composer.people.forEach { person ->
+                ThreadChip(
+                    label = person.label,
+                    variant = ThreadChipVariant.Tag,
+                    onClick = {
+                        val next = replaceTrailingToken(composer.text, '@', person.username)
+                        onEvent(ThreadEvent.DraftChanged(next))
+                        onEvent(ThreadEvent.ComposerPeopleQueryChanged(""))
+                    },
+                )
+            }
+        }
+    }
+    if (composer.tagSuggestions.isNotEmpty() && state.dialect.supportsHashtags) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = "标签",
+                style = typography.label.copy(color = colors.inkMuted),
+            )
+            composer.tagSuggestions.forEach { tag ->
+                ThreadChip(
+                    label = "#$tag",
+                    variant = ThreadChipVariant.Tag,
+                    onClick = {
+                        val next = replaceTrailingToken(composer.text, '#', tag)
+                        onEvent(ThreadEvent.DraftChanged(next))
+                        onEvent(ThreadEvent.ComposerTagQueryChanged(""))
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** 常用语 strip: taps append the phrase text to the draft. */
+@Composable
+internal fun ComposerPhrasesRow(
+    composer: ComposerState,
+    onEvent: (ThreadEvent) -> Unit,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val phrases = composer.phrases.phrases
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(spacing.s4),
+    ) {
+        BasicText(
+            text = "常用语",
+            style = typography.label.copy(color = colors.inkMuted),
+        )
+        if (phrases.isEmpty()) {
+            BasicText(
+                text = "还没有常用语。",
+                style = typography.meta.copy(color = colors.inkMuted),
+            )
+            return@Column
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            phrases.take(8).forEach { phrase ->
+                ThreadChip(
+                    label = phrase.text,
+                    variant = ThreadChipVariant.Tag,
+                    enabled = !composer.sending,
+                    onClick = {
+                        val separator = if (composer.text.isBlank()) "" else " "
+                        onEvent(ThreadEvent.DraftChanged(composer.text + separator + phrase.text))
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun replaceTrailingToken(text: String, marker: Char, value: String): String {
+    val pattern = Regex("(^|\\s)" + Regex.escape(marker.toString()) + "([^\\s" +
+        Regex.escape(marker.toString()) + "]*)$")
+    val replaced = pattern.replace(text) { match ->
+        match.groupValues[1] + marker + value + " "
+    }
+    return if (replaced == text) "$text" else replaced
+}

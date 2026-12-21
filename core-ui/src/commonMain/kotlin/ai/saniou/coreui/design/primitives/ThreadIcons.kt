@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ThumbUp as ThumbUpFilledIcon
 import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -68,6 +70,10 @@ enum class ThreadIconName(val vector: ImageVector) {
     Close(Icons.Outlined.Close),
     Search(Icons.Outlined.Search),
     More(Icons.Outlined.MoreHoriz),
+    /** 目录 / TOC panel entry. */
+    Toc(Icons.Outlined.FormatListBulleted),
+    /** 附件入口。 */
+    Attachment(Icons.Outlined.AttachFile),
     Image(Icons.Outlined.Image),
     Emoji(Icons.Outlined.EmojiEmotions),
     /** 通知 / 订阅级别（标签页关注铃铛）。 */

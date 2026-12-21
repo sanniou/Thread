@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.thread.feature.RecordingToastSink
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -129,7 +129,7 @@ class FeedStoreSilentFailureTest {
 
     @Test
     fun theStoreWritesThroughThePortAndToastsThePartialResult() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeFeedPort(
             onMarkAllRead = { items ->
                 Result.success(
@@ -157,7 +157,7 @@ class FeedStoreSilentFailureTest {
 
     @Test
     fun theStoreRollsBackAndToastsWhenThePortCannotWriteAtAll() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeFeedPort(
             onMarkAllRead = { Result.failure(UnsupportedOperationException("未接入阅读状态存储")) },
         )
@@ -174,7 +174,7 @@ class FeedStoreSilentFailureTest {
 
     @Test
     fun aFailedPreferenceWriteRevertsTheLayoutAndToasts() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeFeedPort(
             savePreferencesResult = Result.failure(IllegalStateException("磁盘只读")),
         )
@@ -190,7 +190,7 @@ class FeedStoreSilentFailureTest {
 
     @Test
     fun aFailedMultiColumnWriteRevertsThatFlagOnly() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeFeedPort(
             savePreferencesResult = Result.failure(IllegalStateException("只读")),
         )
@@ -206,7 +206,7 @@ class FeedStoreSilentFailureTest {
 
     @Test
     fun aSuccessfulPreferenceWriteKeepsTheNewLayout() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeFeedPort()
         val store = FeedStore(dependencies, backgroundScope, toastHost = toast)
         store.dispatch(FeedEvent.Loaded(append = false, items = rows, hasMore = false))
@@ -232,7 +232,7 @@ class FeedStoreSilentFailureTest {
 
     @Test
     fun aLandedCopyLinkToastsOnlyAfterTheClipboardTookIt() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeFeedPort()
         val store = FeedStore(dependencies, backgroundScope, toastHost = toast)
         store.dispatch(FeedEvent.Loaded(append = false, items = listOf(linkedRow("1"))))
@@ -246,7 +246,7 @@ class FeedStoreSilentFailureTest {
 
     @Test
     fun aFailedCopyLinkReportsThePlatformMessageAndNeverClaimsSuccess() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeFeedPort(
             copyResult = Result.failure(IllegalStateException("剪贴板被占用")),
         )
@@ -262,7 +262,7 @@ class FeedStoreSilentFailureTest {
 
     @Test
     fun aLandedShareToastsAfterTheSurfaceOpened() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeFeedPort()
         val store = FeedStore(dependencies, backgroundScope, toastHost = toast)
         store.dispatch(FeedEvent.Loaded(append = false, items = listOf(linkedRow("1"))))
@@ -276,7 +276,7 @@ class FeedStoreSilentFailureTest {
 
     @Test
     fun aFailedShareReportsThePlatformMessageAndNeverClaimsSuccess() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeFeedPort(
             shareResult = Result.failure(IllegalStateException("no share handler")),
         )

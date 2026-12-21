@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.thread.feature.RecordingToastSink
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.feature.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.feature.preview.PreviewTiebaCapabilities
@@ -44,6 +44,7 @@ class ThreadStoreTest {
         val sent = mutableListOf<ReplyDraft>()
         val draftLoads = mutableListOf<String>()
         val edits = mutableListOf<Triple<String, String, String>>()
+        val readLaterSaves = mutableListOf<Triple<String, String, String>>()
         var pickCalls: Int = 0
         var loadCalls: Int = 0
 
@@ -93,6 +94,17 @@ class ThreadStoreTest {
             return pickerResult
         }
 
+        override suspend fun saveReadLater(
+            sourceId: String,
+            topicId: String,
+            title: String,
+            excerpt: String?,
+            url: String?,
+        ): Result<Unit> {
+            readLaterSaves += Triple(sourceId, topicId, title)
+            return Result.success(Unit)
+        }
+
         override fun copyText(text: String): Result<Unit> = copyResult
 
         override suspend fun reportPost(topicId: String, postId: String): Result<ReportOutcome> =
@@ -107,7 +119,7 @@ class ThreadStoreTest {
             posts = emptyList(),
             composer = ComposerState(),
         ),
-        toastHost: ThreadToastHostState? = null,
+        toastHost: ai.saniou.coreui.design.primitives.ThreadToastSink? = null,
     ): ThreadStore = ThreadStore(
         dependencies = dependencies,
         scope = scope,
@@ -119,7 +131,7 @@ class ThreadStoreTest {
     fun readerNotificationsReachTheWorkspaceToastHost() = runTest {
         val post = previewPosts()[1].copy(canReport = true, link = "https://example.test/2")
         val dependencies = FakeThreadDependencies()
-        val toastHost = ThreadToastHostState()
+        val toastHost = RecordingToastSink()
         val store = createStore(
             dependencies = dependencies,
             scope = this,
@@ -362,4 +374,32 @@ class ThreadStoreTest {
         assertEquals(post.body, store.state.value.post(post.id)!!.body)
         store.stop()
     }
+    @Test
+    fun saveReadLaterWritesTheOpenTopicAndNotifies() = runTest {
+        val dependencies = FakeThreadDependencies()
+        val toast = RecordingToastSink()
+        val store = createStore(
+            dependencies = dependencies,
+            scope = this,
+            initialState = previewThreadState().copy(phase = ThreadPhase.Ready),
+            toastHost = toast,
+        )
+
+        store.dispatch(ThreadEvent.SaveReadLater)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                Triple(
+                    previewHeader(PreviewTiebaCapabilities).sourceId,
+                    "1001",
+                    "Thread 2.0 的阅读列应该多宽？",
+                ),
+            ),
+            dependencies.readLaterSaves,
+        )
+        assertTrue(toast.toasts.any { it.message == "已加入稍后读" })
+        store.stop()
+    }
+
 }

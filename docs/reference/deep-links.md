@@ -59,8 +59,8 @@ a toast (`无法打开此链接：…`) instead of opening a route with an inven
 `http://` and `https://` are not routed by string: `ContentLinkRepository`
 decides whether the URL addresses local content (a topic, a comment, an
 article, a social post) or belongs outside the app. A local hit opens the v2
-route; anything else goes through the link policy (see
-`app.linkPolicy` in `matrix-audit-c-applevel.md`).
+route; anything else goes through the link policy (see the link policy in
+`docs/design/thread-3.0-ui-contract.md`).
 
 ## Session gate
 

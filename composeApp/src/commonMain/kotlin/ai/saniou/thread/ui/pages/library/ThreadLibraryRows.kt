@@ -150,6 +150,7 @@ internal fun ReadLaterLibraryRow(
     item: ReadLaterItem,
     sourceLabel: (String) -> String?,
     nowMs: Long,
+    onClick: (() -> Unit)? = null,
 ) {
     val heading = listHeading(
         title = item.title,
@@ -168,7 +169,7 @@ internal fun ReadLaterLibraryRow(
         timeLabel = relativeTimeLabel(nowMs, item.createdAt.toEpochMilliseconds()),
         progressLabel = null,
         thumbnailUrl = null,
-        onClick = null,
+        onClick = onClick,
     )
 }
 

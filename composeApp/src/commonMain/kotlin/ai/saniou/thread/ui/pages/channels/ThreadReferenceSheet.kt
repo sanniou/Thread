@@ -1,19 +1,21 @@
-package ai.saniou.thread.feature.thread
+package ai.saniou.thread.ui.pages.channels
 
-import ai.saniou.coreui.components.content.ThreadRichBody
-import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.components.primitives.ThreadButton
-import ai.saniou.coreui.components.primitives.ThreadButtonSize
-import ai.saniou.coreui.components.primitives.ThreadButtonVariant
-import ai.saniou.coreui.components.primitives.ThreadSpinner
-import ai.saniou.coreui.components.theme.ThreadTheme
+import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadButtonSize
+import ai.saniou.coreui.design.primitives.ThreadButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadDialog
+import ai.saniou.coreui.design.primitives.ThreadSpinner
+import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.feature.format.relativeTimeLabel
+import ai.saniou.thread.feature.thread.ThreadReferenceState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,16 +30,12 @@ internal const val REFERENCE_COPY_TAG = "thread-reference-copy"
 internal const val REFERENCE_RETRY_TAG = "thread-reference-retry"
 
 /**
- * The `>>No.N` reference sheet.
+ * The `>>No.N` reference dialog: the source's own `No.<id>`, author hash, time, body and
+ * images, plus the two real actions — open the original topic and copy `>>No.<id>`.
  *
- * A reference can name a post on another topic or a page the reader never loaded. The old
- * reader refused both with 引用不可用 even though the endpoint had already delivered the
- * post. This sheet is the real content: the source's own `No.<id>`, author hash, time, body
- * and images, plus the two actions the reference client offers — open the original topic and
- * copy `>>No.<id>`.
- *
- * The sheet never invents a floor or a page: opening the topic is the host's route job, and
- * the copy action uses the id the chip asked for, which is the token a composer accepts.
+ * A reference can name a post on another topic or on a page the reader never loaded. The
+ * endpoint already delivered the post, so the dialog shows that real content instead of
+ * refusing with 引用不可用. It never invents a floor or a page.
  */
 @Composable
 internal fun ThreadReferenceSheet(
@@ -49,139 +47,139 @@ internal fun ThreadReferenceSheet(
     onOpenTopic: (() -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
-    val spacing = ThreadTheme.spacing
     val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     val reference = state.reference
     val fallbackLabel = state.requestedId?.let { "No.$it" }.orEmpty()
 
-    ThreadSheetScaffold(
-        title = "引用",
-        subtitle = reference?.label ?: fallbackLabel,
+    ThreadDialog(
+        visible = true,
         onDismiss = onDismiss,
+        title = "引用",
+        dismissContentDescription = "关闭引用",
         actions = {
             if (reference != null && onOpenTopic != null) {
                 ThreadButton(
-                    onClick = onOpenTopic,
                     text = "打开原帖",
-                    variant = ThreadButtonVariant.Quiet,
-                    size = ThreadButtonSize.Compact,
+                    onClick = onOpenTopic,
+                    variant = ThreadButtonVariant.Ghost,
+                    size = ThreadButtonSize.Small,
                     modifier = Modifier.testTag(REFERENCE_OPEN_TOPIC_TAG),
                 )
             }
             if (reference != null) {
                 ThreadButton(
-                    onClick = onCopy,
                     text = "复制引用号",
+                    onClick = onCopy,
                     variant = ThreadButtonVariant.Secondary,
-                    size = ThreadButtonSize.Compact,
+                    size = ThreadButtonSize.Small,
                     modifier = Modifier.testTag(REFERENCE_COPY_TAG),
                 )
             }
             ThreadButton(
-                onClick = onDismiss,
                 text = "关闭",
-                variant = ThreadButtonVariant.Quiet,
-                size = ThreadButtonSize.Compact,
+                onClick = onDismiss,
+                variant = ThreadButtonVariant.Ghost,
+                size = ThreadButtonSize.Small,
             )
         },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = spacing.s3)
+                .verticalScroll(rememberScrollState())
                 .testTag(REFERENCE_SHEET_TAG),
-            verticalArrangement = Arrangement.spacedBy(spacing.s3),
+            verticalArrangement = Arrangement.spacedBy(spacing.s8),
         ) {
+            if (reference == null) {
+                BasicText(
+                    text = fallbackLabel,
+                    style = typography.label.copy(color = colors.inkSecondary),
+                    modifier = Modifier.testTag(REFERENCE_LABEL_TAG),
+                )
+            }
             when {
                 state.loading && reference == null -> Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s8),
                 ) {
                     ThreadSpinner(size = 16.dp)
-                    Text(
+                    BasicText(
                         text = "正在读取引用…",
-                        style = typography.meta,
-                        color = colors.inkSecondary,
+                        style = typography.meta.copy(color = colors.inkSecondary),
                     )
                 }
 
                 state.error != null && reference == null -> {
-                    Text(
+                    BasicText(
                         text = "引用不可用：${state.error}",
-                        style = typography.meta,
-                        color = colors.danger,
+                        style = typography.meta.copy(color = colors.danger),
                     )
                     ThreadButton(
-                        onClick = onRetry,
                         text = "重新读取",
-                        variant = ThreadButtonVariant.Quiet,
-                        size = ThreadButtonSize.Compact,
+                        onClick = onRetry,
+                        variant = ThreadButtonVariant.Ghost,
+                        size = ThreadButtonSize.Small,
                         modifier = Modifier.testTag(REFERENCE_RETRY_TAG),
                     )
                 }
 
                 reference != null -> {
-                    Text(
+                    BasicText(
                         text = reference.label,
-                        style = typography.label,
-                        color = colors.accent,
+                        style = typography.label.copy(color = colors.accent),
                         modifier = Modifier.testTag(REFERENCE_LABEL_TAG),
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
                     ) {
-                        Text(
+                        BasicText(
                             text = reference.authorName,
-                            style = typography.uiBody,
-                            color = colors.ink,
+                            style = typography.body.copy(color = colors.ink),
                         )
                         // A hash-identity source already prints the hash as the author;
                         // repeating it as ID:hash would be the same string twice.
                         if (reference.authorHash.isNotBlank() &&
                             reference.authorHash != reference.authorName
                         ) {
-                            Text(
+                            BasicText(
                                 text = "ID:${reference.authorHash}",
-                                style = typography.meta,
-                                color = colors.inkMuted,
+                                style = typography.meta.copy(color = colors.inkMuted),
                             )
                         }
                         if (reference.isAdmin) {
-                            Text(
+                            BasicText(
                                 text = "管理员",
-                                style = typography.micro,
-                                color = colors.accent,
+                                style = typography.label.copy(color = colors.accent),
                             )
                         }
                     }
                     reference.timeMs?.let { timeMs ->
-                        Text(
+                        BasicText(
                             text = relativeTimeLabel(
                                 Clock.System.now().toEpochMilliseconds(),
                                 timeMs,
                             ),
-                            style = typography.meta,
-                            color = colors.inkMuted,
+                            style = typography.meta.copy(color = colors.inkMuted),
                         )
                     }
                     if (reference.body.isNotBlank()) {
-                        ThreadRichBody(source = reference.body, color = colors.ink)
+                        ThreadRichBody(source = reference.body)
                     } else {
-                        Text(
+                        BasicText(
                             text = "（无正文）",
-                            style = typography.meta,
-                            color = colors.inkMuted,
+                            style = typography.meta.copy(color = colors.inkMuted),
                         )
                     }
-                    PostMediaGrid(reference.images)
+                    PostImages(images = reference.images)
                     if (state.error != null) {
                         // A refresh that failed but left the previous content on screen: say
                         // so instead of presenting stale content as the current answer.
-                        Text(
+                        BasicText(
                             text = "刷新失败：${state.error}",
-                            style = typography.micro,
-                            color = colors.danger,
+                            style = typography.label.copy(color = colors.danger),
+                            modifier = Modifier.padding(top = spacing.s4),
                         )
                     }
                 }

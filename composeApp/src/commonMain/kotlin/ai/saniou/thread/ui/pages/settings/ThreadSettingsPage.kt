@@ -186,6 +186,8 @@ fun ThreadSettingsPage(
      * back to the platform handler directly, which is what page-level tests use.
      */
     onOpenUri: ((String) -> Unit)? = null,
+    /** One-shot request to land on a section (from another surface); id restarts the effect. */
+    sectionRequest: Pair<String, Int>? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -214,6 +216,17 @@ fun ThreadSettingsPage(
         }
     }
     val activeSection = section.takeIf { it in visibleSections } ?: SettingsSection.Appearance
+    LaunchedEffect(sectionRequest) {
+        val target = when (sectionRequest?.first) {
+            "backup", "sync", "conflict" -> SettingsSection.Backup
+            "offline" -> SettingsSection.Offline
+            "storage" -> SettingsSection.Storage
+            "downloads" -> SettingsSection.Downloads
+            "extensions" -> SettingsSection.Extensions
+            else -> null
+        }
+        if (target != null && target in visibleSections) section = target
+    }
 
     val emptySettings = remember { MutableStateFlow(SettingsState()) }
     val settingsState by (dependencies.settingsStore?.state ?: emptySettings).collectAsState()

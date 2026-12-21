@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import kotlin.test.Test
@@ -45,6 +46,9 @@ class WorkspaceWiringTest {
         assertEquals("nmb", threads.requests.last().sourceId)
         onNodeWithTag(ThreadChannelsTestTags.Reader).assertExists()
         onNodeWithText("这是楼主的第一层正文，长度足够验证 68 字符的阅读行宽。").assertExists()
+        // The folded poll/quote above the reply push floor #2 below the initial viewport.
+        onNodeWithTag(ThreadChannelsTestTags.ReaderFloors).performScrollToIndex(2)
+        waitForIdle()
         onNodeWithText("#2").assertExists()
     }
 

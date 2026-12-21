@@ -195,6 +195,8 @@ fun ThreadWorkspace(
     linkPolicyController: LinkPolicyController? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
+    var settingsSectionRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var settingsRequestSerial by remember { mutableStateOf(0) }
     // One holder for the whole app: the desktop window handler reports into it and the
     // boundary below renders the fallback instead of a dead window.
     val appCrashHolder = crashHolder ?: remember { CrashStateHolder() }
@@ -407,17 +409,20 @@ fun ThreadWorkspace(
     // The sources page's 添加数据源 needs the same login surface the settings entry opens.
     val sourcesWithLogin = remember(sourcesDependencies, loginDependencies) {
         sourcesDependencies?.let { deps ->
-            if (deps.onOpenLogin != null) {
-                deps
-            } else {
-                ThreadSourcesDependencies(
-                    sourceRepository = deps.sourceRepository,
-                    accountRepository = deps.accountRepository,
-                    connectorRegistry = deps.connectorRegistry,
-                    onManageSource = deps.onManageSource,
-                    onOpenLogin = loginDependencies?.let { { surface = WorkspaceSurface.Login } },
-                )
-            }
+            ThreadSourcesDependencies(
+                sourceRepository = deps.sourceRepository,
+                accountRepository = deps.accountRepository,
+                connectorRegistry = deps.connectorRegistry,
+                onManageSource = deps.onManageSource,
+                onOpenLogin = deps.onOpenLogin
+                    ?: loginDependencies?.let { { surface = WorkspaceSurface.Login } },
+                onOpenSettings = { sectionKey ->
+                    settingsRequestSerial += 1
+                    settingsSectionRequest = sectionKey to settingsRequestSerial
+                    surface = null
+                    destination = ThreadDestination.Settings
+                },
+            )
         }
     }
     val settings = remember(
@@ -494,6 +499,14 @@ fun ThreadWorkspace(
                 null
             },
             onOpenBookmark = { item -> openPending(bookmarkPendingTarget(item)) },
+            onOpenReadLater = { item ->
+                val target = readLaterPendingTarget(item)
+                when {
+                    target != null -> openPending(target)
+                    item.sourceType == "Article" && !item.url.isNullOrBlank() ->
+                        runCatching { settingsUriHandler.openUri(item.url.orEmpty()) }
+                }
+            },
             onResumeDraft = { draft ->
                 // Resume in the real composer: the channels page loads the stored draft by
                 // key, so the host only needs to route there with the draft's board selected.
@@ -741,6 +754,7 @@ fun ThreadWorkspace(
                                 scope.launch { repository.checkNow() }
                             }
                         },
+                        sectionRequest = settingsSectionRequest,
                     )
                 }
             }

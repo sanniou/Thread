@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -81,6 +82,8 @@ class ThreadSourcesDependencies(
     val connectorRegistry: ConnectorRegistry,
     val onManageSource: ((sourceId: String) -> Unit)? = null,
     val onOpenLogin: (() -> Unit)? = null,
+    /** Opens a real settings section; keys: `backup`, `offline`, `storage`. */
+    val onOpenSettings: ((sectionKey: String) -> Unit)? = null,
 )
 
 /**
@@ -88,8 +91,9 @@ class ThreadSourcesDependencies(
  * catalog rows (tile, name, description, 已连接/未连接, 管理), the outlined add row and the
  * caption underneath.
  *
- * The board's left rail (同步设置 / 离线缓存 / 冲突处理) is deliberately absent because those
- * screens do not exist yet; drawing them would advertise navigation that goes nowhere.
+ * The left rail links 同步设置 / 离线缓存 / 冲突处理 to the real settings sections that own
+ * those flows (backup/WebDAV, offline mode, restore conflicts); it is shown only when the
+ * host supplies [ThreadSourcesDependencies.onOpenSettings].
  */
 @Composable
 fun ThreadSourcesPage(
@@ -109,11 +113,40 @@ fun ThreadSourcesPage(
 
     Box(modifier.fillMaxSize()) {
         SourcesBackdrop()
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.s24, vertical = spacing.s32),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (dependencies.onOpenSettings != null) {
+                Column(
+                    modifier = Modifier
+                        .width(200.dp)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = spacing.s16, top = spacing.s32),
+                    verticalArrangement = Arrangement.spacedBy(spacing.s4),
+                ) {
+                    BasicText(
+                        "同步设置",
+                        style = typography.bodyStrong.copy(color = colors.ink),
+                    )
+                    BasicText(
+                        "数据源同步与 WebDAV 备份由设置管理；打开后会落在对应分节。",
+                        style = typography.meta.copy(color = colors.inkMuted),
+                    )
+                    SettingsLinkRow("同步设置", "WebDAV 与恢复") {
+                        dependencies.onOpenSettings?.invoke("backup")
+                    }
+                    SettingsLinkRow("离线缓存", "连接探测与离线可用") {
+                        dependencies.onOpenSettings?.invoke("offline")
+                    }
+                    SettingsLinkRow("冲突处理", "恢复冲突与备份校验") {
+                        dependencies.onOpenSettings?.invoke("backup")
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                    .padding(horizontal = spacing.s24, vertical = spacing.s32),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
             Column(
                 modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.s12),
@@ -184,6 +217,24 @@ fun ThreadSourcesPage(
                 )
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun SettingsLinkRow(title: String, summary: String, onClick: () -> Unit) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = spacing.s8, horizontal = spacing.s4),
+        verticalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        BasicText(title, style = typography.bodyStrong.copy(color = colors.ink))
+        BasicText(summary, style = typography.meta.copy(color = colors.inkMuted))
     }
 }
 

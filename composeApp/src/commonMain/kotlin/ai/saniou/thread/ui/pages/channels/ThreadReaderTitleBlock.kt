@@ -76,6 +76,7 @@ internal fun ReaderTitleBlock(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
     onOpenProfile: ((String, String) -> Unit)? = null,
+    onOpenSummary: (() -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -237,7 +238,12 @@ internal fun ReaderTitleBlock(
                     description = "浏览 $views",
                 )
             }
-            TitleMenu(state = state, original = original, onEvent = onEvent)
+            TitleMenu(
+                state = state,
+                original = original,
+                onEvent = onEvent,
+                onOpenSummary = onOpenSummary,
+            )
         }
         // 只看楼主 / 倒序: real server-side filters. Each chip exists only for a source that
         // declared the capability; pressing it dispatches the reducer's own toggle, which
@@ -328,6 +334,7 @@ private fun TitleMenu(
     state: ThreadState,
     original: ThreadPost?,
     onEvent: (ThreadEvent) -> Unit,
+    onOpenSummary: (() -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val spacing = ThreadTheme.spacing
@@ -335,13 +342,15 @@ private fun TitleMenu(
         state.jumpCapability?.accuracy != JumpAccuracy.UNSUPPORTED
     val canReport = state.dialect.supportsReport && original?.canReport == true
     val canSave = state.dialect.supportsSave && original != null
+    val canReadLater = state.header?.topicId?.isNotBlank() == true
     val hasLink = state.header?.link?.isNotBlank() == true
     val assignment = state.header?.assignment?.takeIf { it.canAssign }
     val canNested = state.dialect.showsNestedReplies
     val canTracking = state.dialect.supportsTracking && state.header != null
     val hasUnread = state.firstUnreadPostId != null
-    if (!canJump && !canReport && !canSave && !hasLink && state.subscribed == null &&
-        !hasUnread && assignment == null && !canNested && !canTracking
+    val canSummary = state.dialect.supportsTopicSummary && onOpenSummary != null
+    if (!canJump && !canReport && !canSave && !canReadLater && !hasLink && state.subscribed == null &&
+        !hasUnread && assignment == null && !canNested && !canTracking && !canSummary
     ) {
         return
     }
@@ -412,6 +421,12 @@ private fun TitleMenu(
                             onEvent(ThreadEvent.ToggleSaved(original.id))
                         }
                     }
+                    if (canReadLater) {
+                        TitleMenuRow("稍后读") {
+                            open = false
+                            onEvent(ThreadEvent.SaveReadLater)
+                        }
+                    }
                     // 订阅 is the NMB cloud set, not the local bookmark: it only exists after
                     // the store actually read a membership, so an unbound graph shows no row.
                     state.subscribed?.let { subscribed ->
@@ -447,6 +462,16 @@ private fun TitleMenu(
                             open = false
                             onEvent(ThreadEvent.MarkTopicUnread)
                         }
+                    }
+                    if (canSummary) {
+                        TitleMenuRow("AI 摘要") {
+                            open = false
+                            onOpenSummary?.invoke()
+                        }
+                    }
+                    TitleMenuRow(if (state.sourceMode) "退出源码模式" else "源码模式") {
+                        open = false
+                        onEvent(ThreadEvent.ToggleSourceMode)
                     }
                 }
             }

@@ -3,6 +3,7 @@ package ai.saniou.coreui.design.primitives
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,8 @@ fun ThreadChip(
     enabled: Boolean = true,
     count: Int? = null,
     onClick: (() -> Unit)? = null,
+    /** Optional long-press companion (e.g. who-reacted panel on a reaction chip). */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -93,6 +96,14 @@ fun ThreadChip(
             enabled = state.enabled,
             role = Role.Checkbox,
             onValueChange = { onClick() },
+        )
+        onLongClick != null -> Modifier.combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            enabled = state.enabled,
+            role = Role.Button,
+            onClick = onClick,
+            onLongClick = onLongClick,
         )
         else -> Modifier.clickable(
             interactionSource = interaction,

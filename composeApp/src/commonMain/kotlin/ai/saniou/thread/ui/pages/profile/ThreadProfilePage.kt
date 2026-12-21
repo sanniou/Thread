@@ -1,6 +1,7 @@
 package ai.saniou.thread.ui.pages.profile
 
 import ai.saniou.coreui.design.primitives.ThreadEmpty
+import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadEmptyKind
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
@@ -16,8 +17,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
@@ -120,6 +126,7 @@ private enum class ProfileTab(val id: String, val label: String) {
     Topics("topics", "帖子"),
     Replies("replies", "回复"),
     Favorites("favorites", "收藏"),
+    Media("media", "媒体"),
 }
 
 /**
@@ -262,6 +269,7 @@ private fun ProfileTabContent(
         ProfileTab.Topics -> dependencies.topics.isEmpty()
         ProfileTab.Replies -> dependencies.replies.isEmpty()
         ProfileTab.Favorites -> dependencies.favorites.isEmpty()
+        ProfileTab.Media -> profileMediaItems(dependencies).isEmpty()
     }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -280,6 +288,7 @@ private fun ProfileTabContent(
                             ProfileTab.Topics -> "还没有帖子"
                             ProfileTab.Replies -> "还没有回复"
                             ProfileTab.Favorites -> "还没有收藏"
+                            ProfileTab.Media -> "还没有媒体"
                         },
                         message = "这个账号暂时没有可显示的${tab.label}。",
                     )
@@ -341,7 +350,46 @@ private fun ProfileTabContent(
                         onClick = { dependencies.onOpenFavorite(entry) },
                     )
                 }
+
+                ProfileTab.Media -> {
+                    val media = profileMediaItems(dependencies)
+                    item(key = "profile-media-grid") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = spacing.s8),
+                            verticalArrangement = Arrangement.spacedBy(spacing.s8),
+                        ) {
+                            media.chunked(3).forEach { row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+                                ) {
+                                    row.forEach { image ->
+                                        ThreadRemoteImage(
+                                            url = image.thumbnailUrl.takeIf { it.isNotBlank() }
+                                                ?: image.originalUrl,
+                                            contentDescription = image.name,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(1f)
+                                                .clip(RoundedCornerShape(ThreadTheme.radius.md)),
+                                        )
+                                    }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+/** Real images the loaded topics and replies carry; never a separate media endpoint claim. */
+private fun profileMediaItems(dependencies: ThreadProfileDependencies): List<ai.saniou.thread.domain.model.forum.Image> {
+    val fromTopics = dependencies.topics.flatMap { it.images }
+    val fromReplies = dependencies.replies.flatMap { it.images }
+    return (fromTopics + fromReplies).filter {
+        it.originalUrl.isNotBlank() || it.thumbnailUrl.isNotBlank()
     }
 }

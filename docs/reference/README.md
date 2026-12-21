@@ -1,4 +1,4 @@
-# Reference inventory and Thread 2.0 rewrite corpus
+# Reference inventory and migration corpus
 
 All four documents were produced from source, not from prior Thread docs.
 
@@ -7,9 +7,7 @@ All four documents were produced from source, not from prior Thread docs.
 | `tiebalite-inventory.md` | `TiebaLite-4.0-dev/` (inside this repo) | 113 API methods / 65 paths / 20 protobuf commands; 39 screens; 50 primitives; 67 actions; 57 gestures; theme metrics; feature matrix. |
 | `lightdao-inventory.md` | `../lightdao` (Flutter NMBXD) | 18 endpoints + CDN/image hosts; 21 screens + 29 sheets/dialogs; 30 widgets; 38 gestures; Material 3/AMOLED/wide layout; feature matrix. |
 | `cfluxdo-inventory.md` | `../CFluxDo` (Flutter Discourse/Linux.do + Rust DoH) | 164 Discourse endpoints / 38 hosts; 124 page files; 341 widgets; 956 Dart files; DoH/ECH/CDN/CF/MessageBus/chat; 墨笺/Claude/VS Code designs; 49 shortcuts + gestures. |
-| `thread-ui-audit.md` | `Thread` @ `a6a787ca` | 10 workspace + 18 task routes; two token stacks; measured contrast/chrome cost; 30-item rewrite backlog; 3 redesign directions. |
 | `feature-matrix.md` | synthesis | 304 capabilities, 304 feature rows, 177 buttons, 83 gestures/shortcuts, 20 API families, 16 delivery slices; 48 reuse / 71 extend / 182 new / 3 delete-merge. |
-| `../design/thread-2.0-ui-spec.md` | synthesis | 119 tokens, 72 components, 11 page templates / 22 routes, 49 shortcuts, 7 slices; complete Thread 2.0 design contract. |
 
 ## Counts that matter
 
@@ -40,15 +38,13 @@ The rewrite landed and the version suffix is gone: product UI is
 `core-ui/.../coreui/{design,components,interaction,platform}`. There is no v2
 tree and no legacy-path switch.
 
-What is done / what is left is tracked by the audit ledgers, not by this page:
-`matrix-audit-summary.md` (capability rollup), `matrix-audit-buttons.md`,
-`matrix-audit-gestures.md`, `absorption-status.md`. These were written at fixed
-commits — re-verify a row against current code before trusting a verdict.
+Current UI state and gaps are tracked in `docs/design/ui-quality-audit.md` and
+`docs/design/design-gap-audit.md`; feature capabilities are in `feature-matrix.md`.
 
 ## Non-negotiables
 
 1. No source-specific pixels/`when(sourceId)` outside `SourceDialect`/capabilities.
-2. No old `ThreadCard`/`ContextHero`/`Dimens`/`ThreadScreenScaffold` in v2.
-3. No new hash string keys; v2 copy uses semantic keys.
+2. Product UI uses only `coreui.design` primitives/tokens.
+3. No new hash string keys; copy uses semantic keys.
 4. One state model per screen; no duplicate action bars.
-5. Long-press / drag / swipe / Enter / IME / keyboard behavior follows `thread-2.0-ui-spec.md` §7.
+5. Long-press / drag / swipe / Enter / IME / keyboard behavior follows the Thread 3.0 UI contract.

@@ -2,7 +2,7 @@
 
 Status: synthesis deliverable, read-only over the references. No product code changed.
 Inputs: `docs/reference/tiebalite-inventory.md`, `docs/reference/lightdao-inventory.md`,
-`docs/reference/cfluxdo-inventory.md`, `docs/reference/thread-ui-audit.md`; reference sources
+`docs/reference/cfluxdo-inventory.md`; reference sources
 `TiebaLite-4.0-dev/`, `../lightdao/`, `../CFluxDo/` read only where an inventory detail was missing.
 Thread evidence is the code at `a6a787ca` (`thread.version=0.56.0`, `gradle.properties:14`).
 

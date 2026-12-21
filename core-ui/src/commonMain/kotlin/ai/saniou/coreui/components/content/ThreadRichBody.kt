@@ -248,7 +248,8 @@ private fun EmojiText(
     val modifier = if (onLongPressCopy == null) {
         Modifier
     } else {
-        Modifier.threadBodyLongPress(text, { layout }, onLongPressCopy)
+        // The hold target spans the whole reading column, not only the glyph bounds.
+        Modifier.fillMaxWidth().threadBodyLongPress(text, { layout }, onLongPressCopy)
     }
     val onLayout: (TextLayoutResult) -> Unit = { layout = it }
     if (inlineContent.isEmpty()) {

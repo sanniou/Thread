@@ -401,6 +401,7 @@ fun ThreadApp(
             shareUsesClipboard = onShare == null,
             referenceRepository = referenceRepository,
             subscriptionRepository = repositories.subscriptionRepository,
+            readLaterRepository = repositories.readLaterRepository,
             // The reader asks the same account store the old shell asked, so "my floor"
             // stays true instead of silently turning every own post into someone else's.
             currentUserIdFor = { sourceId ->

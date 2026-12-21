@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.inbox
 
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.thread.feature.RecordingToastSink
 import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.inbox.InboxEvent as DomainInboxEvent
@@ -86,7 +86,7 @@ class InboxStoreReadTest {
      */
     @Test
     fun aFailedReadRollbackTellsTheReaderWhy() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeReadDependencies(
             markReadFailure = IllegalStateException("磁盘只读"),
         )
@@ -124,7 +124,7 @@ class InboxStoreReadTest {
     /** The bulk read failure notice takes the same path as the single-row one. */
     @Test
     fun aFailedMarkAllReadTellsTheReaderWhy() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeReadDependencies(
             markAllReadFailure = IllegalStateException("服务器拒绝了全部已读"),
         )
@@ -173,7 +173,7 @@ class InboxStoreReadTest {
      */
     @Test
     fun aLandedCopyTellsTheReaderTheLinkIsCopied() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeReadDependencies()
         val store = InboxStore(dependencies, backgroundScope, toastHost = toast)
 
@@ -190,7 +190,7 @@ class InboxStoreReadTest {
 
     @Test
     fun aFailedCopyReportsThePlatformMessageAndNeverClaimsSuccess() = runTest {
-        val toast = ThreadToastHostState()
+        val toast = RecordingToastSink()
         val dependencies = FakeReadDependencies(
             copyResult = Result.failure(IllegalStateException("剪贴板被占用")),
         )

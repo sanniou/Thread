@@ -1,6 +1,6 @@
 package ai.saniou.thread.ui.pages.channels
 
-import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.thread.feature.RecordingToastSink
 import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
@@ -8,10 +8,6 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Image
-import ai.saniou.thread.feature.thread.REFERENCE_COPY_TAG
-import ai.saniou.thread.feature.thread.REFERENCE_LABEL_TAG
-import ai.saniou.thread.feature.thread.REFERENCE_OPEN_TOPIC_TAG
-import ai.saniou.thread.feature.thread.REFERENCE_SHEET_TAG
 import ai.saniou.thread.feature.thread.PostKind
 import ai.saniou.thread.feature.thread.ThreadHeader
 import ai.saniou.thread.feature.thread.ThreadPageData
@@ -150,7 +146,7 @@ class ThreadReaderReferenceTest {
         runDesktopComposeUiTest(width = 1440, height = 900) {
             val threads = nmbDependencies()
             threads.reference = Result.failure(IllegalStateException("回复不存在"))
-            val toast = ThreadToastHostState()
+            val toast = RecordingToastSink()
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
                     ThreadReaderHost(

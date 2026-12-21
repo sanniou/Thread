@@ -10,10 +10,14 @@ import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadPhase
+import ai.saniou.thread.feature.thread.ThreadReadingState
+import ai.saniou.thread.feature.thread.ThreadReadingStore
 import ai.saniou.thread.feature.thread.ThreadState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
@@ -39,9 +43,29 @@ internal fun ReaderBody(
     modifier: Modifier = Modifier,
     onOpenProfile: ((String, String) -> Unit)? = null,
     onOpenReference: ((Long) -> Unit)? = null,
+    onOpenTopic: ((String, String) -> Unit)? = null,
+    listState: LazyListState? = null,
+    reading: ThreadReadingState = ThreadReadingState(),
+    readingStore: ThreadReadingStore? = null,
+    onOpenSummary: (() -> Unit)? = null,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
+        val treeListState = listState ?: androidx.compose.foundation.lazy.rememberLazyListState()
         when {
+            state.topicSearch.active -> ThreadTopicSearchResults(
+                state = state,
+                onEvent = onEvent,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            state.viewMode == ai.saniou.thread.feature.thread.ThreadViewMode.Tree -> ThreadTreeView(
+                state = state,
+                listState = treeListState,
+                onEvent = onEvent,
+                onOpenProfile = onOpenProfile,
+                modifier = Modifier.fillMaxSize(),
+            )
+
             state.isInitialLoading -> ReaderSkeleton()
 
             // The first read failed: show the dependency's own message and the store's own
@@ -92,6 +116,10 @@ internal fun ReaderBody(
                 onEvent = onEvent,
                 onOpenProfile = onOpenProfile,
                 onOpenReference = onOpenReference,
+                listState = treeListState,
+                onOpenSummary = onOpenSummary,
+                readingStore = readingStore,
+                onOpenTopic = onOpenTopic,
             )
         }
     }

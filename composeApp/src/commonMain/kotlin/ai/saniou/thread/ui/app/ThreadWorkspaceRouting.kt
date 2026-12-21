@@ -103,6 +103,20 @@ internal fun historyPendingTarget(item: HistoryItem): PendingTopicOpen? = when (
  * A topic/floor quote carries its topic id (a floor row also resolved its parent topic at
  * read time); a link/image/media/note bookmark has no thread target and stays in the shelf.
  */
+/**
+ * Maps one read-later row to a forum topic when its stored `sourceType` names one.
+ *
+ * `Comment` rows are saved with the post id the writer originally saw; only a `Topic`
+ * row carries the topic id a reader route can open. Article rows are opened by their
+ * stored URL in the host instead of being guessed into a forum topic.
+ */
+internal fun readLaterPendingTarget(item: ai.saniou.thread.domain.model.readlater.ReadLaterItem): PendingTopicOpen? =
+    if (item.sourceType == "Topic") {
+        pendingTopicOpenOrNull(sourceId = item.sourceId, channelId = null, topicId = item.targetId)
+    } else {
+        null
+    }
+
 internal fun bookmarkPendingTarget(item: LibraryItem): PendingTopicOpen? {
     val sourceId = item.topicSourceId ?: return null
     val topicId = item.topicId ?: return null

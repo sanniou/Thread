@@ -5,9 +5,7 @@ committed. Live HTTP was limited to unauthenticated NMB endpoints (§5).
 
 Scope: the mappers and adapters that turn a source payload into `Topic`, `Comment`, `Author`,
 `Channel`, `NotificationItem`, `UserActionItem` and `SocialPost`, plus the reader/social/local
-paths that build the same shapes from the database or a feed. The question is **not** "is the
-field wired" (that is what `matrix-audit-summary.md` measures) but "is the value a reader sees
-correct". A `done` row can still render a lie; see the NMB `floor = 1` regression
+paths that build the same shapes from the database or a feed. The question is "is the value a reader sees correct", not merely "is the field wired". A `done` row can still render a lie; see the NMB `floor = 1` regression
 (`3ed62ca3`) for the class of defect this document hunts.
 
 References used for behaviour, never run: `lightdao/` (Dart, NMB), `CFluxDo/` (Dart, Discourse),

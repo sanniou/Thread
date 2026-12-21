@@ -27,6 +27,8 @@ import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
+import ai.saniou.thread.domain.repository.ReadLaterRepository
+import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
@@ -168,6 +170,8 @@ class DomainThreadDependencies(
     private val nestedDependencies: ThreadNestedDependencies? = null,
     /** NMB cloud subscription set (`feed`); null on graphs without the binding. */
     private val subscriptionRepository: ai.saniou.thread.domain.repository.SubscriptionRepository? = null,
+    /** 稍后读 shelf store; null keeps the writer honest instead of faking a save. */
+    private val readLaterRepository: ReadLaterRepository? = null,
 ) : ThreadDependencies {
 
     /**
@@ -606,6 +610,32 @@ class DomainThreadDependencies(
         val key = repository.getActiveSubscriptionKey()?.takeIf(String::isNotBlank)
             ?: return false
         return runCatching { repository.isSubscribed(key, topicId).first() }.getOrDefault(false)
+    }
+
+    override suspend fun saveReadLater(
+        sourceId: String,
+        topicId: String,
+        title: String,
+        excerpt: String?,
+        url: String?,
+    ): Result<Unit> {
+        val repository = readLaterRepository
+            ?: return Result.failure(UnsupportedOperationException("当前宿主未接入稍后读"))
+        if (sourceId.isBlank() || topicId.isBlank() || title.isBlank()) {
+            return Result.failure(IllegalArgumentException("稍后读目标缺少来源、ID 或标题"))
+        }
+        return repository.add(
+            ReadLaterItem(
+                id = ReadLaterItem.idOf(sourceId, "Topic", topicId),
+                sourceId = sourceId,
+                sourceType = "Topic",
+                targetId = topicId,
+                title = title,
+                excerpt = excerpt?.takeIf { it.isNotBlank() },
+                url = url?.takeIf { it.isNotBlank() },
+                createdAt = kotlin.time.Instant.fromEpochMilliseconds(nowMs()),
+            ),
+        ).map { }
     }
 
     override suspend fun toggleSubscription(

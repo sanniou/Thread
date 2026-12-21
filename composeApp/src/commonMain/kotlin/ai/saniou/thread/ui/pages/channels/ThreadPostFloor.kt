@@ -1,6 +1,9 @@
 package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.primitives.ThreadAvatar
+import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadButtonSize
+import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadIconButton
@@ -10,10 +13,12 @@ import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
+import ai.saniou.thread.feature.thread.LocalThreadReading
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.CopyPostBody
 import ai.saniou.thread.feature.thread.ThreadNestedReply
 import ai.saniou.thread.feature.thread.ThreadPost
+import ai.saniou.thread.feature.thread.ThreadState
 import ai.saniou.thread.feature.block.BlockReveal
 import ai.saniou.thread.feature.block.LocalBlockHideMode
 import ai.saniou.thread.feature.block.rowBlockReveal
@@ -102,11 +107,15 @@ internal fun PostFloor(
      */
     onQuoteRef: ((Long) -> Unit)? = null,
     onEvent: (ThreadEvent) -> Unit,
+    state: ThreadState? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val measure = threadReadingMeasure()
+    val reading = LocalThreadReading.current
+    val sourceMode = state?.sourceMode == true
+    val expandedBody = state?.isBodyExpanded(post.id) == true
     // One row-level reveal: the floor placeholder and its nested rows read the same holder.
     val reveal = rowBlockReveal()
     val hideMode = LocalBlockHideMode.current
@@ -124,9 +133,13 @@ internal fun PostFloor(
         return
     }
     val reference = if (post.postLabel != null) identityLabel else null
+    val focused = state?.focusPostId == post.id
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(
+                if (focused) colors.accentSoft.copy(alpha = 0.18f) else colors.canvas,
+            )
             .padding(horizontal = spacing.s16, vertical = spacing.s20),
         horizontalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
@@ -232,6 +245,8 @@ internal fun PostFloor(
                     identityLabel = identityLabel,
                     canQuote = canQuote,
                     onEvent = onEvent,
+                    state = state,
+                    reading = reading,
                 )
             }
             when {
@@ -247,15 +262,43 @@ internal fun PostFloor(
                     modifier = Modifier.widthIn(max = measure),
                 )
 
+                sourceMode -> ThreadSourceBody(
+                    post = post,
+                    modifier = Modifier.widthIn(max = measure),
+                )
+
                 // HTML/Markdown stays inline-formatted instead of leaking tags and `**`.
                 // Press-and-hold copies the prose; a link or a child control handles its
                 // own press first, so the copy never fires on top of a tap target.
                 else -> Box(modifier = Modifier.testTag(threadPostBodyTag(post.id))) {
-                    ThreadRichBody(
-                        source = post.body,
-                        onQuoteRef = onQuoteRef,
-                        onLongPressCopy = { onEvent(CopyPostBody(post.id)) },
-                    )
+                    val longBody = post.body.length > 600 || post.body.count { it == '\n' } >= 12
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.s4)) {
+                        ThreadRichBody(
+                            source = post.body,
+                            onQuoteRef = onQuoteRef,
+                            onLongPressCopy = { onEvent(CopyPostBody(post.id)) },
+                            maxLines = if (longBody && !expandedBody) 12 else Int.MAX_VALUE,
+                            overflow = if (longBody && !expandedBody) {
+                                TextOverflow.Ellipsis
+                            } else {
+                                TextOverflow.Clip
+                            },
+                            focusText = if (post.kind == ai.saniou.thread.feature.thread.PostKind.Original) {
+                                reading.headingFocus?.heading?.text
+                            } else {
+                                null
+                            },
+                            focusNonce = reading.headingFocus?.nonce ?: 0,
+                        )
+                        if (longBody && state != null) {
+                            ThreadButton(
+                                text = if (expandedBody) "收起正文" else "展开全文",
+                                onClick = { onEvent(ThreadEvent.ToggleBodyExpanded(post.id)) },
+                                variant = ThreadButtonVariant.Ghost,
+                                size = ThreadButtonSize.Small,
+                            )
+                        }
+                    }
                 }
             }
             // Real payload blocks (quote / images / poll / attachments). A floor without any
@@ -265,6 +308,19 @@ internal fun PostFloor(
                 onEvent = onEvent,
                 canVotePoll = supportsPollVoting,
             )
+            if (state != null) {
+                BoostBlock(post = post, state = state, onEvent = onEvent)
+                if (state.dialect.supportsPostVoting && post.voting != null) {
+                    PostVoteControl(
+                        voting = post.voting,
+                        onVote = { direction -> onEvent(ThreadEvent.VotePost(post.id, direction)) },
+                        onShowVoters = { onEvent(ThreadEvent.OpenQaVoters(post.id)) },
+                    )
+                    QaCommentsToggle(post = post, state = state, onEvent = onEvent)
+                    QaCommentsBlock(post = post, state = state, onEvent = onEvent)
+                    QaVotersPanel(state = state, postId = post.id, onEvent = onEvent)
+                }
+            }
             // 楼中楼: the board indents the replies under the parent with an accent rule.
             // The preview is the first page's head; loading the rest is an explicit action so
             // the reader never sees a preview silently presented as the whole thread.
@@ -300,6 +356,54 @@ internal fun PostFloor(
                                 .clickable { onEvent(ThreadEvent.LoadNestedReplies(post.id)) }
                                 .padding(vertical = spacing.s4),
                         )
+                    }
+                    if (state != null && state.hasMoreNested(post)) {
+                        ThreadButton(
+                            text = "展开全部预览",
+                            onClick = { onEvent(ThreadEvent.ToggleNested(post.id)) },
+                            variant = ThreadButtonVariant.Ghost,
+                            size = ThreadButtonSize.Small,
+                        )
+                    } else if (state != null && post.id in state.expandedNested) {
+                        ThreadButton(
+                            text = "收起楼中楼预览",
+                            onClick = { onEvent(ThreadEvent.ToggleNested(post.id)) },
+                            variant = ThreadButtonVariant.Ghost,
+                            size = ThreadButtonSize.Small,
+                        )
+                    }
+                    if (reading.nestedSheetAvailable) {
+                        ThreadButton(
+                            text = "在楼中楼面板查看",
+                            onClick = { reading.openNestedSheet(post) },
+                            variant = ThreadButtonVariant.Ghost,
+                            size = ThreadButtonSize.Small,
+                        )
+                    }
+                }
+            } else if (reading.nestedSheetAvailable) {
+                ThreadButton(
+                    text = "楼中楼",
+                    onClick = { reading.openNestedSheet(post) },
+                    variant = ThreadButtonVariant.Ghost,
+                    size = ThreadButtonSize.Small,
+                    modifier = Modifier.padding(start = ThreadLayout.avatarSmall + spacing.s12),
+                )
+            }
+            if (state != null) {
+                if (state.variant != ai.saniou.thread.feature.thread.ThreadVariant.Article) {
+                    if (state.availableReactions.isNotEmpty()) {
+                        ReactionBar(
+                            post = post,
+                            availableReactions = state.availableReactions,
+                            paletteOpen = state.reactionPalettePostId == post.id,
+                            usersState = state.reactionUsers,
+                            onEvent = onEvent,
+                        )
+                    }
+                    PostActionBar(post = post, state = state, onEvent = onEvent)
+                    if (post.kind == ai.saniou.thread.feature.thread.PostKind.Original) {
+                        TopicVotersPanel(state = state, onEvent = onEvent)
                     }
                 }
             }
@@ -375,6 +479,8 @@ private fun FloorMenu(
     identityLabel: String?,
     canQuote: Boolean,
     onEvent: (ThreadEvent) -> Unit,
+    state: ThreadState?,
+    reading: ai.saniou.thread.feature.thread.ThreadReadingActions,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -412,6 +518,48 @@ private fun FloorMenu(
                     FloorMenuRow("复制链接") {
                         open = false
                         onEvent(ThreadEvent.CopyPostLink(post.id))
+                    }
+                    if (!post.isDeleted) {
+                        FloorMenuRow("复制正文") {
+                            open = false
+                            onEvent(CopyPostBody(post.id))
+                        }
+                    }
+                    if (post.canViewEditHistory) {
+                        FloorMenuRow("编辑历史") {
+                            open = false
+                            reading.openRevisions(post)
+                        }
+                    }
+                    if (state != null && state.dialect.supportsTopicViewFilters &&
+                        !post.isOwn && post.authorName.isNotBlank()
+                    ) {
+                        FloorMenuRow("只看 @${post.authorName}") {
+                            open = false
+                            onEvent(
+                                ai.saniou.thread.feature.thread.SetThreadViewFilter(
+                                    ai.saniou.thread.feature.thread.ThreadViewFilter.user(
+                                        post.authorName,
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                    if (post.canAcceptAnswer || post.acceptedAnswer) {
+                        FloorMenuRow(if (post.acceptedAnswer) "取消接受答案" else "接受答案") {
+                            open = false
+                            onEvent(ThreadEvent.ToggleAcceptedAnswer(post.id))
+                        }
+                    }
+                    if (post.isDeleted && post.canRecover) {
+                        FloorMenuRow("恢复楼层") {
+                            open = false
+                            onEvent(ThreadEvent.RecoverPost(post.id))
+                        }
+                    }
+                    FloorMenuRow("分享") {
+                        open = false
+                        onEvent(ThreadEvent.SharePost(post.id))
                     }
                     if (post.canReport) {
                         FloorMenuRow("举报") {

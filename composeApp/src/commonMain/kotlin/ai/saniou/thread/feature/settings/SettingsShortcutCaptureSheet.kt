@@ -41,6 +41,12 @@ import androidx.compose.ui.unit.dp
  * sheet with an explanation instead of persisting a binding that cannot round-trip.
  * The emitted spec is the stable `none+K` form, never a platform key code.
  */
+internal data class ShortcutCaptureTarget(
+    val actionId: String,
+    val slot: Int?,
+    val title: String,
+)
+
 @Composable
 internal fun SettingsShortcutCaptureSheet(
     target: ShortcutCaptureTarget,

@@ -5,12 +5,10 @@ import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.feature.dialect.threadDialect
-import ai.saniou.thread.feature.thread.PostHeader
 import ai.saniou.thread.feature.thread.PostKind
 import ai.saniou.thread.feature.thread.ThreadHeader
 import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.feature.thread.ThreadState
-import ai.saniou.thread.feature.thread.ThreadTitleBlock
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -101,7 +99,7 @@ class NmbRowPresentationTest {
         )
         setContent {
             ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                ThreadTitleBlock(state = state)
+                ReaderTitleBlock(state = state, onEvent = {})
             }
         }
         waitForIdle()
@@ -125,7 +123,15 @@ class NmbRowPresentationTest {
         )
         setContent {
             ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                PostHeader(post = post, state = state)
+                PostFloor(
+                    post = post,
+                    supportsLike = false,
+                    likeLabel = "赞",
+                    identityLabel = state.identityLabel(post),
+                    showsAuthorAvatar = false,
+                    state = state,
+                    onEvent = {},
+                )
             }
         }
         waitForIdle()

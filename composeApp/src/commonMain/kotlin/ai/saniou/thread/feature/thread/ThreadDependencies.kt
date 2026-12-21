@@ -257,6 +257,15 @@ interface ThreadDependencies : ComposerDependencies, ThreadReferencePort {
     suspend fun setPostSaved(topicId: String, postId: String, saved: Boolean): Result<Unit> =
         Result.success(Unit)
 
+    /** 稍后读: stores a topic pointer the Library shelf can open again. */
+    suspend fun saveReadLater(
+        sourceId: String,
+        topicId: String,
+        title: String,
+        excerpt: String?,
+        url: String?,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("该来源未接入稍后读"))
+
     suspend fun sendReply(draft: ReplyDraft): Result<ThreadPost?> = Result.success(null)
 
     /**
