@@ -160,7 +160,10 @@ class TiebaPagingAdapterTest {
         TestDb().use { db ->
             ktorfitContract(
                 protobuf("/c/f/pb/page", pbPage(floors = (1..30).toList(), totalPage = 2)),
-                protobuf("/c/f/pb/page", pbPage(floors = (31..60).toList(), totalPage = 2)),
+                protobuf(
+                    "/c/f/pb/page",
+                    pbPage(floors = (31..60).toList(), totalPage = 2, hasMore = 0),
+                ),
             ).use { contract ->
                 val source = contract.source(db)
 
@@ -562,6 +565,58 @@ class TiebaPagingAdapterTest {
         }
     }
 
+    @Test
+    fun commentsTrustNewTotalPageAndHasMoreFromPbPage() = runBlocking {
+        TestDb().use { db ->
+            // Live pbPage shape: the legacy total_page is not the page count, while
+            // new_total_page/has_more say there are hundreds of pages.
+            ktorfitContract(
+                protobuf(
+                    "/c/f/pb/page",
+                    pbPage(
+                        floors = (1..30).toList(),
+                        totalPage = 1,
+                        newTotalPage = 200,
+                        hasMore = 1,
+                    ),
+                ),
+                protobuf(
+                    "/c/f/pb/page",
+                    pbPage(
+                        floors = (31..60).toList(),
+                        totalPage = 1,
+                        newTotalPage = 200,
+                        hasMore = 1,
+                    ),
+                ),
+            ).use { contract ->
+                val source = contract.source(db)
+                val first = source.getTopicCommentsPage(
+                    threadId = "777",
+                    isPoOnly = false,
+                    isReverse = false,
+                    request = PageRequest(limit = 30, queryFingerprint = "all"),
+                ).getOrThrow()
+                assertEquals(200L, first.totalPages)
+                assertNotNull(first.next, "has_more=1 must keep the next page reachable")
+
+                val second = source.getTopicCommentsPage(
+                    threadId = "777",
+                    isPoOnly = false,
+                    isReverse = false,
+                    request = PageRequest(
+                        anchor = PageAnchor.After(requireNotNull(first.next)),
+                        limit = 30,
+                        queryFingerprint = "all",
+                    ),
+                ).getOrThrow()
+                assertEquals(2, second.pageIndex)
+                assertNotNull(second.next, "page 2 of 200 must still have a next token")
+                Unit
+            }
+        }
+    }
+
     // ---- fixtures ----
 
     private fun KtorfitContract.source(db: TestDb): TiebaSource = TiebaSource(
@@ -650,6 +705,7 @@ class TiebaPagingAdapterTest {
     private fun pbPage(
         floors: List<Int>,
         totalPage: Int,
+        newTotalPage: Int = 0,
         poOnly: Boolean = false,
         hasMore: Int = 1,
         hasPrev: Int = 1,
@@ -660,6 +716,7 @@ class TiebaPagingAdapterTest {
                 page_size = 30,
                 current_page = 1,
                 total_page = totalPage,
+                new_total_page = newTotalPage,
                 has_more = hasMore,
                 has_prev = hasPrev,
             ),

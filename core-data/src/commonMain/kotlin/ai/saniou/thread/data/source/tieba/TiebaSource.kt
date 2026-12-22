@@ -410,7 +410,7 @@ class TiebaSource(
         isReverse: Boolean,
         request: PageRequest,
     ): Result<Page<Comment>> = runCatching {
-        // Tieba 评论页 `pn` 是一基；页码基准只在适配器里换算。
+        // `pbPage` 的 `pn` 是零基（参考客户端首页直接传 pn=0）；页码基准只在适配器里换算。
         val tokens = pageTokens(
             PagingSurfaces.COMMENTS,
             request,
@@ -420,7 +420,7 @@ class TiebaSource(
         )
         val page = tokens.nativePageOf(request)
         val result = fetchTopicCommentsPage(threadId, page, isPoOnly, isReverse)
-        // `pbPage.page.total_page` 是服务端声明的总**页数**，不是条数：
+        // `pbPage.page.new_total_page`/`total_page` 是服务端声明的总**页数**，不是条数：
         // 它只用来回答“还有几页”，不得当成回复条数。
         tokens.page(
             items = result.comments,
@@ -494,15 +494,22 @@ class TiebaSource(
 
         val comments = TiebaMapper.mapPbPageResponseToComments(response, threadId)
         val serverPage = response.data_?.page
-        // `pbPage.page.total_page` 是服务端总页数，优先；否则用服务端自己的 `has_more`；
-        // 两者都没有时才回退到“满页则可能还有”，回退写在报告里，不假装是服务端声明。
-        val totalPage = serverPage?.total_page?.takeIf { it > 0 }
+        // TiebaLite reads `new_total_page` (field 14), not the legacy `total_page`:
+        // on the live pbPage endpoint the old field is not the page count the reader
+        // needs, and trusting it reported page 0 of a multi-thousand-reply thread as
+        // "已经到底了". Fall back to `total_page` only when the new field is absent,
+        // and treat the server's own `has_more` as authoritative when `page` exists.
+        val totalPage = serverPage?.let {
+            when {
+                it.new_total_page > 0 -> it.new_total_page
+                it.total_page > 0 -> it.total_page
+                else -> null
+            }
+        }
         val hasMore = when {
-            // Pages are zero-based: total_page=2 means pn 0 and 1, so the last
-            // page is totalPage - 1, not totalPage.
+            serverPage == null -> comments.size >= TIEBA_PAGE_SIZE
+            serverPage.has_more != 0 -> true
             totalPage != null -> page < totalPage - 1
-            serverPage != null -> serverPage.has_more == 1
-            comments.size >= TIEBA_PAGE_SIZE -> true
             else -> false
         }
         return CommentPageResult(
