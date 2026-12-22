@@ -12,6 +12,7 @@ import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadState
 import ai.saniou.thread.feature.thread.TopicSearchHit
+import ai.saniou.thread.ui.app.ThreadListAutoLoad
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -104,6 +106,13 @@ internal fun ThreadTopicSearchResults(
     val spacing = ThreadTheme.spacing
     val typography = ThreadTheme.typography
     val search = state.topicSearch
+    val listState = rememberLazyListState()
+    ThreadListAutoLoad(
+        listState = listState,
+        enabled = search.nextToken != null && !search.loading && search.error == null,
+        loadKey = Triple(state.header?.topicId, search.shownTerm, search.hits.size),
+        onLoad = { onEvent(ThreadEvent.LoadMoreTopicSearchHits) },
+    )
     Column(modifier = modifier.fillMaxSize().testTag(THREAD_TOPIC_SEARCH_TAG)) {
         Row(
             modifier = Modifier
@@ -159,6 +168,7 @@ internal fun ThreadTopicSearchResults(
             }
 
             else -> LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = spacing.s16,
@@ -189,21 +199,6 @@ internal fun ThreadTopicSearchResults(
                             horizontalArrangement = Arrangement.Center,
                         ) {
                             ThreadSpinner(size = 14.dp)
-                        }
-                    }
-                }
-                if (search.nextToken != null && !search.loading && search.error == null) {
-                    item(key = "topic-search-more") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s12),
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            ThreadButton(
-                                text = "加载更多命中",
-                                onClick = { onEvent(ThreadEvent.LoadMoreTopicSearchHits) },
-                                variant = ThreadButtonVariant.Ghost,
-                                size = ThreadButtonSize.Small,
-                            )
                         }
                     }
                 }

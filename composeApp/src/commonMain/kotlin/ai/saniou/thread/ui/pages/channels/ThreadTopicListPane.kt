@@ -20,6 +20,7 @@ import ai.saniou.thread.feature.channels.ChannelTopic
 import ai.saniou.thread.feature.channels.ChannelSearchPhase
 import ai.saniou.thread.feature.channels.ChannelTopicsPhase
 import ai.saniou.thread.feature.wiring.listHeading
+import ai.saniou.thread.ui.app.ThreadListAutoLoad
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -142,20 +143,35 @@ fun ThreadTopicListPane(
                     modifier = Modifier.align(Alignment.Center),
                 )
 
-                state.isSearching -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(items = state.searchResults, key = { topic -> topic.id }) { topic ->
-                        TopicRow(
-                            topic = topic,
-                            coverUrl = state.topicCoverUrl(topic),
-                            selected = topic.topicId == selectedTopicId,
-                            onClick = { onSelectTopic(topic.topicId) },
-                        )
-                    }
-                    item(key = "topic-search-footer") {
-                        SearchFooter(state = state, onEvent = onEvent)
+                state.isSearching -> {
+                    ThreadListAutoLoad(
+                        listState = listState,
+                        enabled = state.searchHasMore &&
+                            state.searchPhase != ChannelSearchPhase.Loading &&
+                            state.searchPhase != ChannelSearchPhase.LoadingMore &&
+                            state.searchError == null,
+                        loadKey = Triple(
+                            state.selectedChannelId,
+                            state.searchSubmitted,
+                            state.searchResults.size,
+                        ),
+                        onLoad = { onEvent(ChannelEvent.LoadMoreSearch) },
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(items = state.searchResults, key = { topic -> topic.id }) { topic ->
+                            TopicRow(
+                                topic = topic,
+                                coverUrl = state.topicCoverUrl(topic),
+                                selected = topic.topicId == selectedTopicId,
+                                onClick = { onSelectTopic(topic.topicId) },
+                            )
+                        }
+                        item(key = "topic-search-footer") {
+                            SearchFooter(state = state, onEvent = onEvent)
+                        }
                     }
                 }
 
@@ -187,43 +203,14 @@ fun ThreadTopicListPane(
                 )
 
                 else -> {
-                    // End-of-list prefetch, the same rule as the reader: the footer button is
-                    // the manual retry, but normal scrolling continues the list by itself.
-                    // The key is the loaded row count (Tieba's channel tokens carry no page
-                    // index the pane can see), so each appended page fires once; the in-flight
-                    // phase is the guard and a recorded page error stops the automatic path
-                    // until the reader presses 重试.
-                    val autoLoadKey = state.topics.size
-                    // Reset on channel change: the key is only a row count, so a new board
-                    // with the same page size would otherwise inherit the old "already loaded".
-                    var autoLoadedKey by remember(listState, state.selectedChannelId) {
-                        mutableStateOf<Int?>(null)
-                    }
-                    val nearBottom by remember(listState, autoLoadKey) {
-                        androidx.compose.runtime.derivedStateOf {
-                            val info = listState.layoutInfo
-                            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index
-                                ?: return@derivedStateOf false
-                            lastVisible >= info.totalItemsCount - 3
-                        }
-                    }
-                    LaunchedEffect(
-                        nearBottom,
-                        state.hasMore,
-                        state.topicsPhase,
-                        autoLoadKey,
-                        state.loadMoreError,
-                    ) {
-                        if (!nearBottom || !state.hasMore) return@LaunchedEffect
-                        if (state.topicsPhase == ChannelTopicsPhase.LoadingMore) {
-                            return@LaunchedEffect
-                        }
-                        if (state.loadMoreError != null) return@LaunchedEffect
-                        if (autoLoadedKey == autoLoadKey) return@LaunchedEffect
-                        autoLoadedKey = autoLoadKey
-                        kotlinx.coroutines.delay(200)
-                        onEvent(ChannelEvent.LoadMore)
-                    }
+                    ThreadListAutoLoad(
+                        listState = listState,
+                        enabled = state.hasMore &&
+                            state.topicsPhase != ChannelTopicsPhase.LoadingMore &&
+                            state.loadMoreError == null,
+                        loadKey = state.selectedChannelId,
+                        onLoad = { onEvent(ChannelEvent.LoadMore) },
+                    )
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -516,12 +503,7 @@ private fun TopicListFooter(state: ChannelState, onEvent: (ChannelEvent) -> Unit
                 )
             }
 
-            state.hasMore -> ThreadButton(
-                text = "加载更多",
-                onClick = { onEvent(ChannelEvent.LoadMore) },
-                variant = ThreadButtonVariant.Ghost,
-                size = ThreadButtonSize.Small,
-            )
+            state.hasMore -> ThreadSkeletonRow()
 
             else -> BasicText(
                 text = "已经到底了",

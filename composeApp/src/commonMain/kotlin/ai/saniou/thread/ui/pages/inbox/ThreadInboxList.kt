@@ -4,10 +4,12 @@ import ai.saniou.coreui.design.primitives.ThreadButton
 import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadEmpty
+import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.inbox.InboxEvent
+import ai.saniou.thread.ui.app.ThreadListAutoLoad
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -65,6 +68,13 @@ internal fun InboxEventList(
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
+    val listState = rememberLazyListState()
+    ThreadListAutoLoad(
+        listState = listState,
+        enabled = hasMore && !loading && error == null,
+        loadKey = tab.id,
+        onLoad = callbacks.onLoadMore,
+    )
     Column(modifier = modifier) {
         // The wide layout's rail already prints 消息, so the list only adds the actions
         // there; the compact layout keeps the page title in this row.
@@ -110,6 +120,7 @@ internal fun InboxEventList(
             )
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(vertical = spacing.s8),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -162,12 +173,7 @@ internal fun InboxEventList(
                         style = typography.meta.copy(color = colors.inkMuted),
                     )
 
-                    hasMore -> ThreadButton(
-                        text = "加载更多",
-                        onClick = callbacks.onLoadMore,
-                        variant = ThreadButtonVariant.Secondary,
-                        size = ThreadButtonSize.Small,
-                    )
+                    hasMore -> ThreadSkeletonRow()
 
                     events.isNotEmpty() -> BasicText(
                         text = "没有更多了",

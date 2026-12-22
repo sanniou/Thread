@@ -163,7 +163,7 @@ class WorkspaceWiringTest {
 
         onNodeWithText("综合版").performClick()
         waitForIdle()
-        onNodeWithText("加载更多").performClick()
+        mainClock.advanceTimeBy(400)
         waitForIdle()
 
         assertEquals("2", channels.topicRequests.last().third?.value)

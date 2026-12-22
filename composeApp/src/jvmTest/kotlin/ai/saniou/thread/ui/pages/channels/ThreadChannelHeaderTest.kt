@@ -251,7 +251,7 @@ class ThreadChannelHeaderTest {
     }
 
     @Test
-    fun theTopicListPagesItselfAtTheBottomAndKeepsTheRetryButton() =
+    fun theTopicListPagesItselfAtTheBottomWithoutAManualLoadButton() =
         runDesktopComposeUiTest(width = 900, height = 600) {
             val events = mutableListOf<ChannelEvent>()
             var state = channelState()
@@ -283,7 +283,6 @@ class ThreadChannelHeaderTest {
                 events.contains(ChannelEvent.LoadMore),
                 "scrolling to the bottom must continue the list by itself",
             )
-            // The retry control is still there for the manual path.
-            onAllNodesWithText("加载更多").assertCountEquals(1)
+            onAllNodesWithText("加载更多").assertCountEquals(0)
         }
 }

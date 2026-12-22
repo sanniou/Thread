@@ -171,12 +171,7 @@ internal fun ReaderFooter(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                 )
             }
 
-            state.hasNext -> ThreadButton(
-                text = "加载下一页",
-                onClick = { onEvent(ThreadEvent.LoadNextPage) },
-                variant = ThreadButtonVariant.Ghost,
-                size = ThreadButtonSize.Small,
-            )
+            state.hasNext -> ThreadSkeletonRow()
 
             else -> BasicText(
                 text = "已经到底了",

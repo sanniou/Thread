@@ -20,6 +20,7 @@ import ai.saniou.thread.feature.feed.FeedItem
 import ai.saniou.thread.feature.feed.FeedLoadPhase
 import ai.saniou.thread.feature.feed.FeedSource
 import ai.saniou.thread.feature.feed.FeedState
+import ai.saniou.thread.ui.app.ThreadListAutoLoad
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,19 +105,29 @@ fun ThreadFeedListPane(
 
                 state.items.isEmpty() -> FeedEmpty(state = state, onEvent = onEvent)
 
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().testTag(ThreadFeedTestTags.Rows),
-                ) {
-                    itemsIndexed(items = state.items, key = { _, item -> item.id }) { index, item ->
-                        ThreadFeedRow(
-                            item = item,
-                            selected = item.id == openItemId,
-                            focused = threadKeyboardFocusVisible(index == cursor),
-                            onClick = { onOpenRow(item) },
-                        )
+                else -> {
+                    ThreadListAutoLoad(
+                        listState = listState,
+                        enabled = state.hasMore &&
+                            state.phase != FeedLoadPhase.LoadingMore &&
+                            state.loadMoreError == null,
+                        loadKey = state.items.size,
+                        onLoad = { onEvent(FeedEvent.LoadMore) },
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize().testTag(ThreadFeedTestTags.Rows),
+                    ) {
+                        itemsIndexed(items = state.items, key = { _, item -> item.id }) { index, item ->
+                            ThreadFeedRow(
+                                item = item,
+                                selected = item.id == openItemId,
+                                focused = threadKeyboardFocusVisible(index == cursor),
+                                onClick = { onOpenRow(item) },
+                            )
+                        }
+                        item(key = "feed-footer") { FeedFooter(state = state, onEvent = onEvent) }
                     }
-                    item(key = "feed-footer") { FeedFooter(state = state, onEvent = onEvent) }
                 }
             }
         }

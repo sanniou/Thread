@@ -16,6 +16,7 @@ import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadRow
+import ai.saniou.coreui.design.primitives.ThreadSpinner
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
@@ -23,6 +24,7 @@ import ai.saniou.thread.feature.feed.FeedDependencies
 import ai.saniou.thread.feature.feed.FeedItem
 import ai.saniou.thread.feature.wiring.listHeading
 import ai.saniou.thread.feature.feed.ThreadTagTarget
+import ai.saniou.thread.ui.app.ThreadListAutoLoad
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,7 +61,6 @@ object ThreadTagTestTags {
     const val List: String = "thread-tag-list"
     const val Header: String = "thread-tag-header"
     const val Notification: String = "thread-tag-notification"
-    const val LoadMore: String = "thread-tag-load-more"
     const val Empty: String = "thread-tag-empty"
     const val Error: String = "thread-tag-error"
 
@@ -110,7 +112,8 @@ fun ThreadTagPage(
                 error = null
             },
             onFailure = { failure ->
-                if (!append) error = failure.message?.takeIf(String::isNotBlank) ?: "标签页加载失败"
+                error = failure.message?.takeIf(String::isNotBlank)
+                    ?: if (append) "加载下一页失败" else "标签页加载失败"
             },
         )
         loading = false
@@ -226,7 +229,17 @@ fun ThreadTagPage(
             )
         }
 
+        val listState = rememberLazyListState()
+        ThreadListAutoLoad(
+            listState = listState,
+            enabled = hasMore && !loading && !loadingMore && error == null,
+            loadKey = target,
+            onLoad = {
+                if (!loading && !loadingMore) scope.launch { load(page + 1, append = true) }
+            },
+        )
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -285,7 +298,29 @@ fun ThreadTagPage(
                 }
             }
 
-            if (hasMore && items.isNotEmpty()) {
+            if (error != null && items.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = spacing.s8),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(
+                            text = error.orEmpty(),
+                            style = typography.meta.copy(color = colors.danger),
+                        )
+                        ThreadButton(
+                            text = "重试",
+                            onClick = { scope.launch { load(page + 1, append = true) } },
+                            variant = ThreadButtonVariant.Ghost,
+                            size = ThreadButtonSize.Small,
+                        )
+                    }
+                }
+            }
+            if (loadingMore || (hasMore && items.isNotEmpty() && error == null)) {
                 item {
                     Row(
                         modifier = Modifier
@@ -293,16 +328,7 @@ fun ThreadTagPage(
                             .padding(vertical = spacing.s8),
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        ThreadButton(
-                            text = if (loadingMore) "加载中…" else "加载更多",
-                            onClick = {
-                                if (!loadingMore) scope.launch { load(page + 1, append = true) }
-                            },
-                            enabled = !loadingMore,
-                            variant = ThreadButtonVariant.Ghost,
-                            size = ThreadButtonSize.Small,
-                            modifier = Modifier.testTag(ThreadTagTestTags.LoadMore),
-                        )
+                        ThreadSpinner(size = 14.dp)
                     }
                 }
             }

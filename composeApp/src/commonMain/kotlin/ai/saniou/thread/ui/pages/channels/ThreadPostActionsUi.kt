@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
 
 internal const val POST_POLICY_ROW_TAG = "thread-post-policy"
 internal const val POST_POLICY_ACTION_TAG = "thread-post-policy-action"
@@ -423,14 +425,11 @@ internal fun QaCommentsBlock(post: ThreadPost, state: ThreadState, onEvent: (Thr
                 }
             }
         }
-        if (page.nextCursor != null) {
-            ThreadButton(
-                text = "加载更多",
-                onClick = { onEvent(ThreadEvent.LoadMoreQaComments(post.id)) },
-                variant = ThreadButtonVariant.Ghost,
-                size = ThreadButtonSize.Small,
-                loading = page.loading,
-            )
+        LaunchedEffect(page.nextCursor, page.loading, page.comments.size, page.error) {
+            if (page.nextCursor != null && !page.loading && page.error == null) {
+                delay(160)
+                onEvent(ThreadEvent.LoadMoreQaComments(post.id))
+            }
         }
         if (page.error != null && page.comments.isNotEmpty()) {
             BasicText(

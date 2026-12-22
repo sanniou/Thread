@@ -11,6 +11,7 @@ import ai.saniou.thread.feature.thread.NestedNode
 import ai.saniou.thread.feature.thread.NestedTreeState
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadState
+import ai.saniou.thread.ui.app.ThreadListAutoLoad
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -54,8 +56,12 @@ private sealed interface TreeRow {
         override val key: String get() = "tree-failure-$postId"
     }
 
-    data class MoreChildren(val postId: String, val level: Int) : TreeRow {
-        override val key: String get() = "tree-more-$postId"
+    data class MoreChildren(
+        val postId: String,
+        val token: String,
+        val level: Int,
+    ) : TreeRow {
+        override val key: String get() = "tree-more-$postId-$token"
     }
 
     data class NoChildren(val postId: String, val level: Int) : TreeRow {
@@ -100,6 +106,12 @@ internal fun ThreadTreeView(
         }
     }
 
+    ThreadListAutoLoad(
+        listState = listState,
+        enabled = tree.nextToken != null && !tree.loading && tree.error == null,
+        loadKey = Triple(state.header?.topicId, tree.roots.size, tree.nextToken?.value),
+        onLoad = { onEvent(ThreadEvent.LoadMoreNestedRoots) },
+    )
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize().testTag(THREAD_TREE_TAG),
@@ -166,13 +178,21 @@ internal fun ThreadTreeView(
                     }
                 }
 
-                is TreeRow.MoreChildren -> TreeChildNote(level = row.level) {
-                    ThreadButton(
-                        onClick = { onEvent(ThreadEvent.LoadMoreNestedChildren(row.postId)) },
-                        text = "加载更多回复",
-                        variant = ThreadButtonVariant.Ghost,
-                        size = ThreadButtonSize.Small,
-                    )
+                is TreeRow.MoreChildren -> {
+                    LaunchedEffect(row.key) {
+                        delay(160)
+                        onEvent(ThreadEvent.LoadMoreNestedChildren(row.postId))
+                    }
+                    TreeChildNote(level = row.level) {
+                        ThreadSpinner(size = 14.dp)
+                        Spacer(Modifier.width(spacing.s8))
+                        BasicText(
+                            text = "正在加载更多回复…",
+                            style = ThreadTheme.typography.meta.copy(
+                                color = ThreadTheme.colors.inkMuted,
+                            ),
+                        )
+                    }
                 }
 
                 is TreeRow.NoChildren -> TreeChildNote(level = row.level) {
@@ -211,7 +231,11 @@ private fun flattenTree(tree: NestedTreeState): List<TreeRow> {
                 entry.error != null ->
                     rows += TreeRow.ChildrenFailure(node.postId, entry.error, level + 1)
 
-                entry.nextToken != null -> rows += TreeRow.MoreChildren(node.postId, level + 1)
+                entry.nextToken != null -> rows += TreeRow.MoreChildren(
+                    postId = node.postId,
+                    token = entry.nextToken.value,
+                    level = level + 1,
+                )
                 entry.nodes.isEmpty() -> rows += TreeRow.NoChildren(node.postId, level + 1)
             }
         }
@@ -486,12 +510,16 @@ private fun TreeRootsFooter(state: ThreadState, onEvent: (ThreadEvent) -> Unit) 
                 style = typography.meta.copy(color = colors.inkMuted),
             )
 
-            tree.nextToken != null -> ThreadButton(
-                onClick = { onEvent(ThreadEvent.LoadMoreNestedRoots) },
-                text = "加载更多根回复",
-                variant = ThreadButtonVariant.Ghost,
-                size = ThreadButtonSize.Small,
-            )
+            tree.nextToken != null -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+            ) {
+                ThreadSpinner(size = 14.dp)
+                BasicText(
+                    text = "正在加载更多根回复…",
+                    style = typography.meta.copy(color = colors.inkMuted),
+                )
+            }
 
             else -> BasicText(
                 text = "没有更多根回复了",

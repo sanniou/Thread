@@ -165,8 +165,7 @@ class WorkspaceFeedSmokeTest {
             waitForIdle()
             onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
-
-            onNodeWithText("加载更多").performClick()
+            mainClock.advanceTimeBy(400)
             waitForIdle()
 
             onNodeWithText("分页请求超时").assertExists()

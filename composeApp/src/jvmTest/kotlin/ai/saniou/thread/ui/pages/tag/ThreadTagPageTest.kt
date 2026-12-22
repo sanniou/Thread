@@ -112,18 +112,16 @@ class ThreadTagPageTest {
                 }
             }
             waitForIdle()
+            mainClock.advanceTimeBy(400)
+            waitForIdle()
 
             onNodeWithText("#linux").assertExists()
-            assertEquals(listOf(0), feeds.requestedPages)
+            assertEquals(listOf(0, 1), feeds.requestedPages)
             onNodeWithTag(ThreadTagTestTags.row("discourse:1")).assertExists()
+            onNodeWithTag(ThreadTagTestTags.row("discourse:3")).assertExists()
 
             onNodeWithTag(ThreadTagTestTags.row("discourse:1")).performClick()
             assertEquals(listOf("discourse:discourse:1"), opened)
-
-            onNodeWithTag(ThreadTagTestTags.LoadMore).performClick()
-            waitForIdle()
-            assertEquals(listOf(0, 1), feeds.requestedPages)
-            onNodeWithTag(ThreadTagTestTags.row("discourse:3")).assertExists()
 
             onNodeWithTag(ThreadTagTestTags.Notification).performClick()
             waitForIdle()

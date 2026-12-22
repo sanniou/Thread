@@ -1,6 +1,7 @@
 package ai.saniou.thread.ui.pages.library
 
 import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadDialog
@@ -254,8 +255,8 @@ fun ThreadLibraryPage(
             else -> load(append = false)
         }
     }
-    // Reading down to the last row fetches the next page instead of requiring a trip to
-    // the 加载更多 button; the button stays for a failed page and for keyboard users.
+    // Reading down to the last row fetches the next page automatically; only a failed
+    // page needs an explicit retry control.
     LaunchedEffect(listState) {
         snapshotFlow {
             val info = listState.layoutInfo
@@ -364,12 +365,7 @@ fun ThreadLibraryPage(
                                         style = typography.meta.copy(color = colors.inkMuted),
                                     )
 
-                                    bookmarkToken != null -> ThreadButton(
-                                        text = "加载更多",
-                                        onClick = { scope.launch { loadBookmarks(append = true) } },
-                                        variant = ThreadButtonVariant.Secondary,
-                                        size = ThreadButtonSize.Small,
-                                    )
+                                    bookmarkToken != null -> ThreadSkeletonRow()
 
                                     bookmarkRows.isNotEmpty() -> BasicText(
                                         text = "没有更多了",
@@ -487,12 +483,7 @@ fun ThreadLibraryPage(
                                         style = typography.meta.copy(color = colors.inkMuted),
                                     )
 
-                                    next != null -> ThreadButton(
-                                        text = "加载更多",
-                                        onClick = { scope.launch { load(append = true) } },
-                                        variant = ThreadButtonVariant.Secondary,
-                                        size = ThreadButtonSize.Small,
-                                    )
+                                    next != null -> ThreadSkeletonRow()
 
                                     rows.isNotEmpty() -> BasicText(
                                         text = "没有更多了",

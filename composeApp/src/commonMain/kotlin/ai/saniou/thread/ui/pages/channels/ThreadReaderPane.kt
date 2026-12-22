@@ -29,6 +29,7 @@ import ai.saniou.thread.feature.thread.ThreadReadingState
 import ai.saniou.thread.feature.thread.ThreadReadingStore
 import ai.saniou.thread.feature.thread.ThreadReadingTypeScaleState
 import ai.saniou.thread.feature.thread.ThreadState
+import ai.saniou.thread.ui.app.ThreadListAutoLoad
 import ai.saniou.thread.feature.thread.ThreadViewMode
 import ai.saniou.thread.feature.thread.ThreadStore
 import ai.saniou.thread.feature.thread.rememberThreadReadingTypeScale
@@ -627,27 +628,14 @@ internal fun ReaderFloors(
     // The reducer records the row a jump/reveal landed on; the list has to honour it.
     // Without this a page jump replaced the rows while the viewport stayed on the old
     // index, which read as "jumping to page 3 does nothing".
-    // End-of-list prefetch: the footer button is the manual retry, but normal scrolling must
-    // continue the thread by itself. The key is the page (or the appended row count when the
-    // source has no page index), so each page fires once; `loadingPage` is the in-flight
-    // guard and a recorded page error stops the automatic path until the reader retries.
-    val autoLoadKey = state.pageIndex ?: posts.size
-    var autoLoadedKey by remember(listState) { mutableStateOf<Int?>(null) }
-    val nearBottom by remember(listState, posts.size) {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-            lastVisible >= info.totalItemsCount - 3
-        }
-    }
-    LaunchedEffect(nearBottom, state.hasNext, state.loadingPage, autoLoadKey, state.pageErrors.size) {
-        if (!nearBottom || !state.hasNext || state.loadingPage != null) return@LaunchedEffect
-        if (state.pageErrors.any { it.page >= (state.pageIndex ?: 1) }) return@LaunchedEffect
-        if (autoLoadedKey == autoLoadKey) return@LaunchedEffect
-        autoLoadedKey = autoLoadKey
-        delay(200)
-        onEvent(ThreadEvent.LoadNextPage)
-    }
+    ThreadListAutoLoad(
+        listState = listState,
+        enabled = state.hasNext &&
+            state.loadingPage == null &&
+            state.pageErrors.none { it.page >= (state.pageIndex ?: 1) },
+        loadKey = Triple(state.header?.topicId, state.pageIndex, posts.size),
+        onLoad = { onEvent(ThreadEvent.LoadNextPage) },
+    )
     val scrollRequest = state.scrollRequest
     LaunchedEffect(scrollRequest?.nonce) {
         val target = scrollRequest ?: return@LaunchedEffect

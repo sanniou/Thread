@@ -238,12 +238,7 @@ internal fun FeedFooter(state: FeedState, onEvent: (FeedEvent) -> Unit) {
                 )
             }
 
-            state.hasMore -> ThreadButton(
-                text = "加载更多",
-                onClick = { onEvent(FeedEvent.LoadMore) },
-                variant = ThreadButtonVariant.Ghost,
-                size = ThreadButtonSize.Small,
-            )
+            state.hasMore -> ThreadSkeletonRow()
 
             else -> BasicText(
                 text = "已经到底了",
